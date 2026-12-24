@@ -110,6 +110,26 @@ describe("CheckoutPage", () => {
     expect(router.push).not.toHaveBeenCalled();
   });
 
+  it("does not repeat a placed order when another store fails and the customer retries", async () => {
+    useCartStore().addItem(hat, storeB);
+    api.post.mockResolvedValueOnce(ok({ id: "o1" })).mockRejectedValueOnce(rejection("Insufficient stock"));
+    const wrapper = await mountPage(CheckoutPage);
+
+    await click(wrapper, "Place Order");
+
+    expect(wrapper.text()).toContain("Order placed for Toko A");
+    expect(wrapper.text()).toContain("Insufficient stock");
+    expect(useCartStore().items.map((item) => item.productId)).toEqual(["p2"]);
+
+    api.post.mockResolvedValue(ok({ id: "o2" }));
+    await click(wrapper, "Place Order");
+    vi.advanceTimersByTime(2000);
+
+    expect(api.post.mock.calls.map(([, order]) => order.storeId)).toEqual(["s1", "s2", "s2"]);
+    expect(useCartStore().isEmpty).toBe(true);
+    expect(router.push).toHaveBeenCalledWith({ name: "order-history" });
+  });
+
   it("does not send an order without a phone number", async () => {
     const wrapper = await mountPage(CheckoutPage);
 
