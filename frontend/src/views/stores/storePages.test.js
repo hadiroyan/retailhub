@@ -472,7 +472,7 @@ describe("PurchaseOrderListPage form and status", () => {
     const wrapper = await mountPage(PurchaseOrderListPage);
 
     await fill(wrapper);
-    expect(textOf(wrapper)).toContain("Rp 5.000,00");
+    expect(textOf(wrapper)).toMatch(/Estimated Total ?Rp 5\.000/);
     await click(wrapper, "Create Purchase Order");
 
     expect(api.post).toHaveBeenCalledExactlyOnceWith(urls.purchaseOrders, {

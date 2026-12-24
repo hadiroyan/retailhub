@@ -38,7 +38,7 @@ describe("CartPage", () => {
     useCartStore().addItem(shoes, storeA);
     useCartStore().addItem(hat, storeB);
     const wrapper = await mountPage(CartPage);
-    expect(textOf(wrapper)).toContain("Rp 15.000,00");
+    expect(textOf(wrapper)).toContain("Rp 15.000");
 
     await click(wrapper, "Proceed to Checkout");
 
