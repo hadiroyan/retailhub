@@ -47,6 +47,26 @@ class OtpRateLimiterTest {
         assertEquals(1, otpRateLimiter.increment(userId));
     }
 
+    // incrementVerifyAttempt()
+    @Test
+    void should_count_verify_attempts_per_token_and_expire() {
+        UUID tokenId = UUID.randomUUID();
+
+        assertEquals(1, otpRateLimiter.incrementVerifyAttempt(tokenId));
+        assertEquals(2, otpRateLimiter.incrementVerifyAttempt(tokenId));
+        assertEquals(1, otpRateLimiter.incrementVerifyAttempt(UUID.randomUUID()));
+
+        long ttl = redis.key().ttl("otp:verify:count:" + tokenId);
+        assertTrue(ttl > 0 && ttl <= 3600, "counter must expire within one hour, ttl=" + ttl);
+    }
+
+    @Test
+    void should_not_mix_verify_attempts_with_resend_count() {
+        otpRateLimiter.incrementVerifyAttempt(userId);
+
+        assertEquals(0, otpRateLimiter.peek(userId));
+    }
+
     // peek()
     @Test
     void should_read_count_without_changing_it() {

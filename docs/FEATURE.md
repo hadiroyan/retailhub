@@ -19,6 +19,7 @@ This document describes the current development status of RetailHub.
 - OTP-based email verification (6-digit code, 10-minute expiry)
 - OTP sent automatically on registration (customer & owner) and on employee creation
 - Resend OTP with rate limiting (max 5 requests/hour)
+- Max 5 verification attempts per OTP, then a new OTP is required
 - Unverified users are still allowed to log in (not blocked)
 - Inline verification form on the Profile page with a warning banner for unverified accounts
 - Email delivery via Quarkus Mailer + Mailpit (dev) / SMTP (prod)

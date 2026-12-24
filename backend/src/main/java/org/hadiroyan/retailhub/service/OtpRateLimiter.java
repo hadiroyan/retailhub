@@ -12,6 +12,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 public class OtpRateLimiter {
 
     private static final String KEY_PREFIX = "otp:resend:count:";
+    private static final String VERIFY_KEY_PREFIX = "otp:verify:count:";
     private static final Duration WINDOW = Duration.ofHours(1);
 
     private final ValueCommands<String, String> valueCommands;
@@ -27,7 +28,18 @@ public class OtpRateLimiter {
      * Called every time an OTP is actually generated and sent
      */
     public long increment(UUID userId) {
-        String key = KEY_PREFIX + userId;
+        return incrementKey(KEY_PREFIX + userId);
+    }
+
+    /**
+     * Counts a verification attempt for one OTP. The key is the token id, so a new
+     * OTP starts from zero.
+     */
+    public long incrementVerifyAttempt(UUID tokenId) {
+        return incrementKey(VERIFY_KEY_PREFIX + tokenId);
+    }
+
+    private long incrementKey(String key) {
         long count = valueCommands.incr(key);
         if (count == 1) {
             keyCommands.expire(key, WINDOW);

@@ -304,6 +304,52 @@ public class AuthServiceTest {
     }
 
     @Test
+    void should_accept_valid_otp_on_the_last_allowed_attempt() {
+        User user = userRepository.findByEmail(CUSTOMER_EMAIL).orElseThrow();
+        authService.generateAndSendOtp(user);
+        String otp = activeOtp(user);
+
+        guessWrongOtp(4);
+        authService.verifyOtp(CUSTOMER_EMAIL, otp);
+
+        entityManager.clear();
+        assertTrue(userRepository.findByEmail(CUSTOMER_EMAIL).orElseThrow().emailVerified);
+
+        resetVerifiedState(user.id, user.email);
+    }
+
+    @Test
+    void should_reject_valid_otp_after_too_many_wrong_attempts_until_a_new_one_is_sent() {
+        User user = userRepository.findByEmail(CUSTOMER_EMAIL).orElseThrow();
+        authService.generateAndSendOtp(user);
+        String otp = activeOtp(user);
+
+        guessWrongOtp(5);
+        assertThrows(BadRequestException.class, () -> authService.verifyOtp(CUSTOMER_EMAIL, otp));
+
+        entityManager.clear();
+        assertFalse(userRepository.findByEmail(CUSTOMER_EMAIL).orElseThrow().emailVerified);
+
+        authService.resendOtp(CUSTOMER_EMAIL);
+        authService.verifyOtp(CUSTOMER_EMAIL, activeOtp(user));
+
+        entityManager.clear();
+        assertTrue(userRepository.findByEmail(CUSTOMER_EMAIL).orElseThrow().emailVerified);
+
+        resetVerifiedState(user.id, user.email);
+    }
+
+    private String activeOtp(User user) {
+        return emailVerificationTokenRepository.findLatestActiveByUserId(user.id).orElseThrow().otp;
+    }
+
+    private void guessWrongOtp(int times) {
+        for (int i = 0; i < times; i++) {
+            assertThrows(BadRequestException.class, () -> authService.verifyOtp(CUSTOMER_EMAIL, "000000"));
+        }
+    }
+
+    @Test
     void should_fail_verify_otp_when_already_verified() {
         String email = CUSTOMER_EMAIL;
 
