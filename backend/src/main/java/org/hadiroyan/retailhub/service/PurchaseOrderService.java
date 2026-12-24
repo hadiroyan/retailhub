@@ -152,7 +152,8 @@ public class PurchaseOrderService {
         findStoreOrThrow(storeId);
         checkWritePermission(userId, storeId);
 
-        PurchaseOrder order = findPurchaseOrderOrThrow(orderId, storeId);
+        PurchaseOrder order = purchaseOrderRepository.findByIdAndStoreForUpdate(orderId, storeId)
+                .orElseThrow(() -> purchaseOrderNotFound(orderId, storeId));
 
         PurchaseOrderStatus currentStatus = PurchaseOrderStatus.valueOf(order.status);
         PurchaseOrderStatus newStatus = PurchaseOrderStatus.valueOf(request.status);
@@ -200,6 +201,7 @@ public class PurchaseOrderService {
     }
 
     private void addStock(PurchaseOrder order) {
+        productRepository.lockByPurchaseOrder(order.id);
         for (PurchaseOrderItem item : order.items) {
             item.product.stockQuantity += item.quantity;
             LOG.debugf("action=STOCK_ADDED productId=%s quantity=%d newStock=%d",
@@ -251,9 +253,11 @@ public class PurchaseOrderService {
 
     private PurchaseOrder findPurchaseOrderOrThrow(UUID orderId, UUID storeId) {
         return purchaseOrderRepository.findByIdAndStore(orderId, storeId)
-                .orElseThrow(() -> {
-                    LOG.warnf("action=PURCHASE_ORDER_NOT_FOUND orderId=%s storeId=%s", orderId, storeId);
-                    return new NotFoundException("Purchase order not found");
-                });
+                .orElseThrow(() -> purchaseOrderNotFound(orderId, storeId));
+    }
+
+    private NotFoundException purchaseOrderNotFound(UUID orderId, UUID storeId) {
+        LOG.warnf("action=PURCHASE_ORDER_NOT_FOUND orderId=%s storeId=%s", orderId, storeId);
+        return new NotFoundException("Purchase order not found");
     }
 }

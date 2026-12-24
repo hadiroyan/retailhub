@@ -1,6 +1,7 @@
 package org.hadiroyan.retailhub.repository;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.hadiroyan.retailhub.model.SalesOrder;
@@ -9,9 +10,15 @@ import io.quarkus.hibernate.orm.panache.PanacheRepositoryBase;
 import io.quarkus.panache.common.Page;
 import io.quarkus.panache.common.Sort;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.persistence.LockModeType;
 
 @ApplicationScoped
 public class OrderRepository implements PanacheRepositoryBase<SalesOrder, UUID> {
+
+    /** Locks the order until the transaction ends, so its status cannot change after it is checked. */
+    public Optional<SalesOrder> findByIdForUpdate(UUID id) {
+        return findByIdOptional(id, LockModeType.PESSIMISTIC_WRITE);
+    }
 
     // Customer — list of orders for a customer
     public List<SalesOrder> findByCustomer(UUID customerId, int page, int size) {

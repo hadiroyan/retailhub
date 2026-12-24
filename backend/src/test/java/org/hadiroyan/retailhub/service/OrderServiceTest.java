@@ -199,7 +199,7 @@ public class OrderServiceTest {
     // cancelOrder()
     @Test
     void should_cancel_order_success_when_status_is_pending() {
-        when(orderRepository.findByIdOptional(orderId)).thenReturn(Optional.of(mockOrder));
+        when(orderRepository.findByIdForUpdate(orderId)).thenReturn(Optional.of(mockOrder));
         when(orderMapper.toResponse(mockOrder)).thenReturn(mockResponse);
 
         OrderResponse result = orderService.cancelOrder(orderId, customerId);
@@ -211,7 +211,7 @@ public class OrderServiceTest {
     @Test
     void should_throw_BadRequestException_when_cancel_shipped_order() {
         mockOrder.status = OrderStatus.SHIPPED.name();
-        when(orderRepository.findByIdOptional(orderId)).thenReturn(Optional.of(mockOrder));
+        when(orderRepository.findByIdForUpdate(orderId)).thenReturn(Optional.of(mockOrder));
 
         assertThrows(BadRequestException.class,
                 () -> orderService.cancelOrder(orderId, customerId));
@@ -226,7 +226,7 @@ public class OrderServiceTest {
         mockOrder.items.add(item);
         int originalStock = mockProduct.stockQuantity;
 
-        when(orderRepository.findByIdOptional(orderId)).thenReturn(Optional.of(mockOrder));
+        when(orderRepository.findByIdForUpdate(orderId)).thenReturn(Optional.of(mockOrder));
         when(orderMapper.toResponse(mockOrder)).thenReturn(mockResponse);
 
         orderService.cancelOrder(orderId, customerId);
@@ -245,7 +245,7 @@ public class OrderServiceTest {
         UpdateOrderStatusRequest request = new UpdateOrderStatusRequest();
         request.status = "PROCESSING";
 
-        when(orderRepository.findByIdOptional(orderId)).thenReturn(Optional.of(mockOrder));
+        when(orderRepository.findByIdForUpdate(orderId)).thenReturn(Optional.of(mockOrder));
         when(userRoleRepository.userHasAnyRoleInStore(any(), any(), any())).thenReturn(true);
         when(orderMapper.toResponse(mockOrder)).thenReturn(mockResponse);
 
@@ -261,7 +261,7 @@ public class OrderServiceTest {
         UpdateOrderStatusRequest request = new UpdateOrderStatusRequest();
         request.status = "PROCESSING";
 
-        when(orderRepository.findByIdOptional(orderId)).thenReturn(Optional.of(mockOrder));
+        when(orderRepository.findByIdForUpdate(orderId)).thenReturn(Optional.of(mockOrder));
         when(userRoleRepository.userHasAnyRoleInStore(any(), any(), any())).thenReturn(true);
 
         assertThrows(BadRequestException.class,
@@ -280,7 +280,7 @@ public class OrderServiceTest {
         UpdateOrderStatusRequest request = new UpdateOrderStatusRequest();
         request.status = "PROCESSING";
 
-        when(orderRepository.findByIdOptional(orderId)).thenReturn(Optional.of(mockOrder));
+        when(orderRepository.findByIdForUpdate(orderId)).thenReturn(Optional.of(mockOrder));
         when(userRoleRepository.userHasAnyRoleInStore(any(), any(), any())).thenReturn(true);
 
         assertThrows(BadRequestException.class,
@@ -295,7 +295,7 @@ public class OrderServiceTest {
         UpdateOrderStatusRequest request = new UpdateOrderStatusRequest();
         request.status = "PROCESSING";
 
-        when(orderRepository.findByIdOptional(orderId)).thenReturn(Optional.of(mockOrder));
+        when(orderRepository.findByIdForUpdate(orderId)).thenReturn(Optional.of(mockOrder));
         when(userRoleRepository.userHasAnyRoleInStore(any(), any(), any())).thenReturn(false);
 
         assertThrows(ForbiddenException.class,
@@ -369,7 +369,7 @@ public class OrderServiceTest {
 
     @Test
     void should_not_cancel_order_of_another_customer() {
-        when(orderRepository.findByIdOptional(orderId)).thenReturn(Optional.of(mockOrder));
+        when(orderRepository.findByIdForUpdate(orderId)).thenReturn(Optional.of(mockOrder));
 
         assertThrows(ForbiddenException.class,
                 () -> orderService.cancelOrder(orderId, UUID.randomUUID()));
