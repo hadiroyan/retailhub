@@ -70,7 +70,7 @@ describe("auth store", () => {
     it("keeps the user logged out and shows the server message", async () => {
       authService.login.mockRejectedValue(apiError(401, "Invalid email or password"));
 
-      await auth.login({ email: "budi@mail.com", password: "wrong" });
+      await expect(auth.login({ email: "budi@mail.com", password: "wrong" })).rejects.toMatchObject({ response: { status: 401 } });
 
       expect(auth.isAuthenticated).toBe(false);
       expect(auth.error).toBe("Invalid email or password");

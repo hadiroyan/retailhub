@@ -62,6 +62,7 @@ export const useAuthStore = defineStore("auth", () => {
         "Login failed. Please check your credentials";
       error.value = errorMessage;
       console.error("Login error:", errorMessage);
+      throw err;
     } finally {
       loading.value = false;
     }

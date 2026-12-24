@@ -66,6 +66,7 @@ describe("Login", () => {
 
     expect(wrapper.text()).toContain("Invalid email or password");
     expect(useAuthStore().isAuthenticated).toBe(false);
+    expect(router.push).not.toHaveBeenCalled();
   });
 });
 
