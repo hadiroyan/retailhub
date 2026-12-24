@@ -218,6 +218,36 @@ public class ProductRepositoryTest {
         assertEquals(0, productRepository.countByStore(UUID.randomUUID(), null, null));
     }
 
+    // findPublicByStore, countPublicByStore and findPublicByStoreAndSku
+    @Test
+    @TestTransaction
+    void should_find_active_and_out_of_stock_products_for_the_public() {
+        Store store = createStore();
+        Product active = TestData.product(store, null, "Active", 200, "ACTIVE");
+        TestData.product(store, null, "Sold out", 100, "OUT_OF_STOCK");
+
+        List<Product> result = productRepository.findPublicByStore(store.id, null, null, "asc", 0, 10);
+
+        assertEquals(List.of("Sold out", "Active"), result.stream().map(p -> p.name).toList());
+        assertEquals(2, productRepository.countPublicByStore(store.id, null, null));
+        assertEquals(1, productRepository.countPublicByStore(store.id, "active", null));
+        assertTrue(productRepository.findPublicByStoreAndSku(store.id, active.sku).isPresent());
+    }
+
+    @Test
+    @TestTransaction
+    void should_hide_draft_products_from_the_public_but_not_from_the_store() {
+        Store store = createStore();
+        Product draft = TestData.product(store, null, "Draft", 100, "DRAFT");
+
+        assertTrue(productRepository.findPublicByStore(store.id, null, null, null, 0, 10).isEmpty());
+        assertEquals(0, productRepository.countPublicByStore(store.id, null, null));
+        assertTrue(productRepository.findPublicByStoreAndSku(store.id, draft.sku).isEmpty());
+
+        assertEquals(1, productRepository.findByStore(store.id, null, null, null, 0, 10).size());
+        assertTrue(productRepository.findByStoreAndSku(store.id, draft.sku).isPresent());
+    }
+
     // existsByStoreAndSkuAndIdNot
     @Test
     @TestTransaction

@@ -20,6 +20,7 @@ import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.security.TestSecurity;
 import io.restassured.http.ContentType;
+import org.hadiroyan.retailhub.exception.ConflictException;
 import org.hadiroyan.retailhub.exception.NotFoundException;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -256,6 +257,21 @@ public class ProductResourceTest {
     }
 
     @Test
+    @TestSecurity(user = "11111111-1111-1111-1111-111111111111", roles = "OWNER")
+    void should_return_409_when_deleting_product_used_in_an_order() {
+        when(currentUser.getUserId()).thenReturn(userId);
+        doThrow(new ConflictException("Product is used in an order"))
+                .when(productService).deleteProduct(storeId, productId, userId);
+
+        given()
+                .when()
+                .delete("/api/v1/stores/" + storeId + "/products/" + productId)
+                .then()
+                .statusCode(409)
+                .body("message", equalTo("Product is used in an order"));
+    }
+
+    @Test
     void should_failed_delete_product_unauthorized() {
         given()
                 .when()
@@ -307,6 +323,27 @@ public class ProductResourceTest {
     }
 
     // Negative
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{}",
+            "{ \"name\": \"iPhone 15\", \"price\": 15000 }",
+            "{ \"sku\": \"SKU-001\", \"name\": \"\", \"price\": 15000 }",
+            "{ \"sku\": \"SKU-001\", \"name\": \"iPhone 15\", \"price\": -5 }",
+            "{ \"sku\": \"SKU-001\", \"name\": \"iPhone 15\", \"price\": 15000, \"stockQuantity\": -3 }",
+            "{ \"sku\": \"SKU-001\", \"name\": \"iPhone 15\", \"price\": 15000, \"status\": \"UNKNOWN\" }" })
+    @TestSecurity(user = "11111111-1111-1111-1111-111111111111", roles = "OWNER")
+    void should_return_400_when_creating_product_with_invalid_data(String body) {
+        given()
+                .contentType(ContentType.JSON)
+                .body(body)
+                .when()
+                .post("/api/v1/stores/" + storeId + "/products")
+                .then()
+                .statusCode(400);
+
+        verifyNoInteractions(productService);
+    }
+
     @Test
     void should_return_404_when_listing_products_of_unknown_store() {
         when(productService.listProducts(storeId, null, null, null, 0, 10))

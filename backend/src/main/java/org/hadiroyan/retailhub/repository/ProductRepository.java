@@ -1,6 +1,8 @@
 package org.hadiroyan.retailhub.repository;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -8,12 +10,13 @@ import org.hadiroyan.retailhub.model.Product;
 
 import io.quarkus.hibernate.orm.panache.PanacheRepositoryBase;
 import io.quarkus.panache.common.Page;
-import io.quarkus.panache.common.Parameters;
 import io.quarkus.panache.common.Sort;
 import jakarta.enterprise.context.ApplicationScoped;
 
 @ApplicationScoped
 public class ProductRepository implements PanacheRepositoryBase<Product, UUID> {
+
+    private static final String NOT_DRAFT = " AND status <> 'DRAFT'";
 
     public Optional<Product> findByStoreAndSku(UUID storeId, String sku) {
         return find("store.id = ?1 AND sku = ?2", storeId, sku).firstResultOptional();
@@ -43,6 +46,25 @@ public class ProductRepository implements PanacheRepositoryBase<Product, UUID> {
         return count(jpql, buildParams(storeId, name, categoryId));
     }
 
+    // Public: DRAFT products are only visible to store members
+    public List<Product> findPublicByStore(UUID storeId, String name, UUID categoryId,
+            String sortByPrice, int page, int size) {
+
+        return find(buildFilterQuery(storeId, name, categoryId) + NOT_DRAFT,
+                buildSort(sortByPrice), buildParams(storeId, name, categoryId))
+                .page(Page.of(page, size))
+                .list();
+    }
+
+    public long countPublicByStore(UUID storeId, String name, UUID categoryId) {
+        return count(buildFilterQuery(storeId, name, categoryId) + NOT_DRAFT,
+                buildParams(storeId, name, categoryId));
+    }
+
+    public Optional<Product> findPublicByStoreAndSku(UUID storeId, String sku) {
+        return find("store.id = ?1 AND sku = ?2" + NOT_DRAFT, storeId, sku).firstResultOptional();
+    }
+
     public long countAllByStore(UUID storeId) {
         return count("store.id", storeId);
     }
@@ -61,15 +83,16 @@ public class ProductRepository implements PanacheRepositoryBase<Product, UUID> {
         return query.toString();
     }
 
-    private Parameters buildParams(UUID storeId, String name, UUID categoryId) {
-        Parameters params = Parameters.with("storeId", storeId);
+    private Map<String, Object> buildParams(UUID storeId, String name, UUID categoryId) {
+        Map<String, Object> params = new HashMap<>();
+        params.put("storeId", storeId);
 
         if (name != null && !name.isBlank()) {
-            params.and("name", name);
+            params.put("name", name);
         }
 
         if (categoryId != null) {
-            params.and("categoryId", categoryId);
+            params.put("categoryId", categoryId);
         }
 
         return params;
@@ -77,11 +100,11 @@ public class ProductRepository implements PanacheRepositoryBase<Product, UUID> {
 
     private Sort buildSort(String sortByPrice) {
         if ("asc".equalsIgnoreCase(sortByPrice)) {
-            return Sort.by("price").ascending();
+            return Sort.by("price").ascending().and("id");
         } else if ("desc".equalsIgnoreCase(sortByPrice)) {
-            return Sort.by("price").descending();
+            return Sort.by("price").descending().and("id");
         }
-        return Sort.by("name").ascending(); // default
+        return Sort.by("name").ascending().and("id"); // default
     }
 
     // Global — All products from all ACTIVE stores
@@ -96,21 +119,21 @@ public class ProductRepository implements PanacheRepositoryBase<Product, UUID> {
                 AND p.status = 'ACTIVE'
                 """);
 
-        Parameters params = new Parameters();
+        Map<String, Object> params = new HashMap<>();
 
         if (name != null && !name.isBlank()) {
             query.append("AND LOWER(p.name) LIKE LOWER(CONCAT('%', :name, '%')) ");
-            params.and("name", name);
+            params.put("name", name);
         }
 
         if (storeId != null) {
             query.append("AND s.id = :storeId ");
-            params.and("storeId", storeId);
+            params.put("storeId", storeId);
         }
 
         if (categoryId != null) {
             query.append("AND p.category.id = :categoryId ");
-            params.and("categoryId", categoryId);
+            params.put("categoryId", categoryId);
         }
 
         if ("asc".equalsIgnoreCase(sortByPrice)) {
@@ -134,21 +157,21 @@ public class ProductRepository implements PanacheRepositoryBase<Product, UUID> {
                 AND p.status = 'ACTIVE'
                 """);
 
-        Parameters params = new Parameters();
+        Map<String, Object> params = new HashMap<>();
 
         if (name != null && !name.isBlank()) {
             query.append("AND LOWER(p.name) LIKE LOWER(CONCAT('%', :name, '%')) ");
-            params.and("name", name);
+            params.put("name", name);
         }
 
         if (storeId != null) {
             query.append("AND s.id = :storeId ");
-            params.and("storeId", storeId);
+            params.put("storeId", storeId);
         }
 
         if (categoryId != null) {
             query.append("AND p.category.id = :categoryId ");
-            params.and("categoryId", categoryId);
+            params.put("categoryId", categoryId);
         }
 
         return count(query.toString(), params);
