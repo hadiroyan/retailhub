@@ -1,5 +1,6 @@
 package org.hadiroyan.retailhub.service;
 
+import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -77,6 +78,9 @@ public class AuthService {
 
     @ConfigProperty(name = "app.otp.max-resend-per-hour", defaultValue = "5")
     int maxResendPerHour;
+
+    @ConfigProperty(name = "app.otp.max-verify-attempts", defaultValue = "5")
+    int maxVerifyAttempts;
 
     private static Logger LOG = Logger.getLogger(AuthService.class);
 
@@ -315,7 +319,7 @@ public class AuthService {
     }
 
     private String generateOtp() {
-        int otp = new java.util.Random().nextInt(900000) + 100000;
+        int otp = new SecureRandom().nextInt(900000) + 100000;
         return String.valueOf(otp);
     }
 
@@ -354,6 +358,13 @@ public class AuthService {
                     LOG.warnf("action=VERIFY_OTP_NO_ACTIVE_TOKEN email=%s", email);
                     return new BadRequestException("OTP expired or not found, please request a new one");
                 });
+
+        // Count before comparing, so parallel guesses cannot pass the limit
+        long attempts = otpRateLimiter.incrementVerifyAttempt(token.id);
+        if (attempts > maxVerifyAttempts) {
+            LOG.warnf("action=VERIFY_OTP_RATE_LIMITED email=%s count=%d", email, attempts);
+            throw new BadRequestException("Too many wrong attempts, please request a new OTP");
+        }
 
         if (!token.otp.equals(otp)) {
             LOG.warnf("action=VERIFY_OTP_INVALID email=%s", email);
