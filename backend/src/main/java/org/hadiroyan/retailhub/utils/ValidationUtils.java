@@ -1,5 +1,6 @@
 package org.hadiroyan.retailhub.utils;
 
+import java.math.BigDecimal;
 import java.util.regex.Pattern;
 
 import org.hadiroyan.retailhub.exception.InvalidEmailFormatException;
@@ -23,7 +24,16 @@ public class ValidationUtils {
     // Email length limit
     private static final int MAX_EMAIL_LENGTH = 255;
 
+    // sales_orders.total_amount and purchase_orders.total_amount are DECIMAL(15, 2)
+    private static final BigDecimal MAX_ORDER_TOTAL = new BigDecimal("9999999999999.99");
+
     private ValidationUtils() {
+    }
+
+    public static void validateOrderTotal(BigDecimal total) {
+        if (total.compareTo(MAX_ORDER_TOTAL) > 0) {
+            throw new ValidationException("Order total is too large");
+        }
     }
 
     public static String normalizeEmail(String email) {

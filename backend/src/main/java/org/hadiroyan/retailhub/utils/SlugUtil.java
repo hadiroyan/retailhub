@@ -2,7 +2,6 @@ package org.hadiroyan.retailhub.utils;
 
 import java.text.Normalizer;
 import java.text.Normalizer.Form;
-import java.util.UUID;
 
 import org.hadiroyan.retailhub.repository.StoreRepository;
 
@@ -20,13 +19,18 @@ public class SlugUtil {
             return "";
 
         String normalized = Normalizer.normalize(input, Form.NFD);
-        return normalized
+        String slug = normalized
                 .replaceAll("\\p{InCombiningDiacriticalMarks}+", "") // remove accents
                 .toLowerCase()
                 .replaceAll("[^a-z0-9\\s-]", "") // keep alphanumeric, space, dash
                 .trim()
                 .replaceAll("\\s+", "-") // spaces → dash
-                .replaceAll("-{2,}", "-"); // collapse multiple dashes
+                .replaceAll("-{2,}", "-") // collapse multiple dashes
+                .replaceAll("^-|-$", "");
+        if (slug.isEmpty())
+            return "untitled"; // the name has no latin letter or digit
+        // The column holds 255 characters: leave room for a "-2" suffix
+        return slug.length() > 240 ? slug.substring(0, 240) : slug;
     }
 
     // Generate unique slug, append suffix number when slug is already use
@@ -36,18 +40,6 @@ public class SlugUtil {
         int counter = 2;
 
         while (storeRepository.existsBySlug(candidate)) {
-            candidate = baseSlug + "-" + counter++;
-        }
-        return candidate;
-    }
-
-    // Generate unique slug when update (exclude store itself)
-    public String generateUniqueSlugForUpdate(String name, UUID excludeId) {
-        String baseSlug = toSlug(name);
-        String candidate = baseSlug;
-        int counter = 2;
-
-        while (storeRepository.existsBySlugAndIdNot(candidate, excludeId)) {
             candidate = baseSlug + "-" + counter++;
         }
         return candidate;

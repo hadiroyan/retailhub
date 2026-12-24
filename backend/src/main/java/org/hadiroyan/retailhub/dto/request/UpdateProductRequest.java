@@ -3,6 +3,7 @@ package org.hadiroyan.retailhub.dto.request;
 import java.math.BigDecimal;
 import java.util.UUID;
 
+import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -20,9 +21,11 @@ public class UpdateProductRequest {
 
     @NotNull(message = "Price is required")
     @DecimalMin(value = "0.0", inclusive = false, message = "Price must be greater than 0")
+    @DecimalMax(value = "9999999999.99", message = "Price is too high")
     public BigDecimal price;
 
     @DecimalMin(value = "0.0", inclusive = false, message = "Cost price must be greater than 0")
+    @DecimalMax(value = "9999999999.99", message = "Cost price is too high")
     public BigDecimal costPrice;
 
     @Min(value = 0, message = "Stock quantity must be 0 or greater")

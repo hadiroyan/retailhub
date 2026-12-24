@@ -31,6 +31,21 @@ describe("api", () => {
     await expect(api.get("/ping")).rejects.toMatchObject({ response: { status } });
   });
 
+  it.each([
+    [{ violations: [{ field: "a", message: "Name is required" }, { field: "b", message: "Price is too high" }] },
+      "Name is required, Price is too high"],
+    [{ message: "SKU already exists" }, "SKU already exists"],
+    [{ violations: [] }, undefined],
+  ])("turns validation errors into one message: %j", async (data, message) => {
+    api.defaults.adapter = async (config) => {
+      throw Object.assign(new Error("Request failed"), { config, response: { status: 400, data } });
+    };
+
+    const error = await api.get("/ping").catch((e) => e);
+
+    expect(error.response.data.message).toBe(message);
+  });
+
   it("rejects when the server cannot be reached", async () => {
     api.defaults.adapter = async () => {
       throw new Error("Network Error");

@@ -27,6 +27,7 @@ import org.hadiroyan.retailhub.repository.ProductRepository;
 import org.hadiroyan.retailhub.repository.StoreRepository;
 import org.hadiroyan.retailhub.repository.UserRepository;
 import org.hadiroyan.retailhub.repository.UserRoleRepository;
+import org.hadiroyan.retailhub.utils.ValidationUtils;
 import org.jboss.logging.Logger;
 
 import io.quarkus.security.ForbiddenException;
@@ -122,6 +123,7 @@ public class OrderService {
             total = total.add(item.subtotal);
         }
 
+        ValidationUtils.validateOrderTotal(total);
         order.totalAmount = total;
 
         LOG.infof("action=CREATE_ORDER_SUCCESS email=%s orderId=%s orderNumber=%s total=%s",

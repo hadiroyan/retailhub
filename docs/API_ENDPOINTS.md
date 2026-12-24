@@ -32,8 +32,8 @@ List endpoints accept `page` (from 0) and `size` (1 to 100). Values out of range
 | POST   | `/api/v1/stores`             | Create store (OWNER)                       |
 | GET    | `/api/v1/stores`             | List stores (Public/Role-filtered)         |
 | GET    | `/api/v1/stores/{slug}`      | Store detail (Public)                      |
-| PUT    | `/api/v1/stores/{id}`        | Update store (OWNER of store, SUPER_ADMIN) |
-| DELETE | `/api/v1/stores/{id}`        | Delete store (OWNER of store, SUPER_ADMIN), only SUPER_ADMIN can delete a suspended store |
+| PUT    | `/api/v1/stores/{id}`        | Update store (OWNER of store, SUPER_ADMIN), the slug does not change |
+| DELETE | `/api/v1/stores/{id}`        | Delete store (OWNER of store, SUPER_ADMIN), only SUPER_ADMIN can delete a suspended store, 409 if it has orders or purchase orders |
 | PATCH  | `/api/v1/stores/{id}/status` | Change status (OWNER, SUPER_ADMIN), only SUPER_ADMIN can suspend or unsuspend |
 
 ---
@@ -112,7 +112,7 @@ List endpoints accept `page` (from 0) and `size` (1 to 100). Values out of range
 | GET    | `/api/v1/stores/{storeId}/suppliers`      | List suppliers (OWNER, ADMIN)  |
 | GET    | `/api/v1/stores/{storeId}/suppliers/{id}` | Supplier detail (OWNER, ADMIN) |
 | PUT    | `/api/v1/stores/{storeId}/suppliers/{id}` | Update supplier (OWNER, ADMIN) |
-| DELETE | `/api/v1/stores/{storeId}/suppliers/{id}` | Delete supplier (OWNER, ADMIN) |
+| DELETE | `/api/v1/stores/{storeId}/suppliers/{id}` | Delete supplier (OWNER, ADMIN), 409 if it has purchase orders |
 
 ---
 

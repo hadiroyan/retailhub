@@ -26,6 +26,7 @@ import org.hadiroyan.retailhub.repository.PurchaseOrderRepository;
 import org.hadiroyan.retailhub.repository.StoreRepository;
 import org.hadiroyan.retailhub.repository.SupplierRepository;
 import org.hadiroyan.retailhub.repository.UserRoleRepository;
+import org.hadiroyan.retailhub.utils.ValidationUtils;
 import org.jboss.logging.Logger;
 
 import io.quarkus.security.ForbiddenException;
@@ -102,6 +103,7 @@ public class PurchaseOrderService {
             total = total.add(item.subtotal);
         }
 
+        ValidationUtils.validateOrderTotal(total);
         order.totalAmount = total;
 
         LOG.infof("action=CREATE_PO_SUCCESS userId=%s storeId=%s orderId=%s orderNumber=%s total=%s",
