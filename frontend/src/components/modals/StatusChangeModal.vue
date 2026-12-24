@@ -68,7 +68,7 @@ const description = computed(() => {
     const map = {
         [STORE_STATUS.ACTIVE]: 'This store will be visible to the public again.',
         [STORE_STATUS.CLOSED]: 'This store will be hidden from the public. You can reopen it anytime.',
-        [STORE_STATUS.SUSPEND]: 'This store will be suspended. The owner will not be able to manage it.',
+        [STORE_STATUS.SUSPEND]: 'This store will be hidden from the public and cannot receive new orders.',
     };
     return map[props.targetStatus] || 'Are you sure you want to change this store status?';
 });

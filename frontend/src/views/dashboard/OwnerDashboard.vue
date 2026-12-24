@@ -49,7 +49,7 @@
                         class="p-1.5 text-gray-400 hover:text-blue-600 hover:bg-gray-100 rounded-lg transition-colors">
                         <i class="fas fa-pen text-xs"></i>
                     </button>
-                    <button @click="openDelete(store)"
+                    <button v-if="store.status !== STORE_STATUS.SUSPEND" @click="openDelete(store)"
                         class="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors">
                         <i class="fas fa-trash text-xs"></i>
                     </button>
@@ -90,7 +90,7 @@ import DashboardLayout from '../../layouts/DashboardLayout.vue';
 import StoreCard from '../../components/common/StoreCard.vue';
 import DeleteConfirmModal from '../../components/modals/DeleteConfirmModal.vue';
 import { useStoreStore } from '../../stores/storeStore';
-import { ROUTE_NAMES } from '../../utils/constants';
+import { ROUTE_NAMES, STORE_STATUS } from '../../utils/constants';
 
 const router = useRouter();
 const storeStore = useStoreStore();

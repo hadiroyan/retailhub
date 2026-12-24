@@ -31,8 +31,8 @@ Base URL:
 | GET    | `/api/v1/stores`             | List stores (Public/Role-filtered)         |
 | GET    | `/api/v1/stores/{slug}`      | Store detail (Public)                      |
 | PUT    | `/api/v1/stores/{id}`        | Update store (OWNER of store, SUPER_ADMIN) |
-| DELETE | `/api/v1/stores/{id}`        | Delete store (OWNER of store, SUPER_ADMIN) |
-| PATCH  | `/api/v1/stores/{id}/status` | Change status (OWNER, SUPER_ADMIN)         |
+| DELETE | `/api/v1/stores/{id}`        | Delete store (OWNER of store, SUPER_ADMIN), only SUPER_ADMIN can delete a suspended store |
+| PATCH  | `/api/v1/stores/{id}/status` | Change status (OWNER, SUPER_ADMIN), only SUPER_ADMIN can suspend or unsuspend |
 
 ---
 

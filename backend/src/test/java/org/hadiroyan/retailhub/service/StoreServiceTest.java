@@ -34,6 +34,9 @@ import org.hadiroyan.retailhub.utils.SlugUtil;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -188,6 +191,27 @@ public class StoreServiceTest {
         verify(storeRepository, never()).delete(any(Store.class));
     }
 
+    @Test
+    void should_not_let_OWNER_delete_suspended_store() {
+        mockStore.status = StoreStatus.SUSPEND.name();
+        when(storeRepository.findByIdOptional(storeId)).thenReturn(Optional.of(mockStore));
+
+        assertThrows(ForbiddenException.class,
+                () -> storeService.deleteStore(storeId, ownerId, Set.of("OWNER")));
+
+        verify(storeRepository, never()).delete(any(Store.class));
+    }
+
+    @Test
+    void should_let_SUPER_ADMIN_delete_suspended_store() {
+        mockStore.status = StoreStatus.SUSPEND.name();
+        when(storeRepository.findByIdOptional(storeId)).thenReturn(Optional.of(mockStore));
+
+        storeService.deleteStore(storeId, UUID.randomUUID(), Set.of("SUPER_ADMIN"));
+
+        verify(storeRepository).delete(mockStore);
+    }
+
     // Update Status
     @Test
     void should_allow_SUPER_ADMIN_to_SUSPEND_store() {
@@ -222,6 +246,35 @@ public class StoreServiceTest {
                 request), "Only SUPER_ADMIN can suspend a store");
 
         assertEquals(StoreStatus.ACTIVE.name(), mockStore.status);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "ACTIVE", "CLOSED" })
+    void should_not_let_OWNER_change_status_of_suspended_store(String status) {
+        mockStore.status = StoreStatus.SUSPEND.name();
+        UpdateStoreStatusRequest request = new UpdateStoreStatusRequest();
+        request.status = status;
+
+        when(storeRepository.findByIdOptional(storeId)).thenReturn(Optional.of(mockStore));
+
+        assertThrows(ForbiddenException.class,
+                () -> storeService.updateStatus(storeId, ownerId, Set.of("OWNER"), request));
+
+        assertEquals(StoreStatus.SUSPEND.name(), mockStore.status);
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "SUPER_ADMIN, SUSPEND, ACTIVE", "OWNER, ACTIVE, CLOSED", "OWNER, CLOSED, ACTIVE" })
+    void should_change_status_when_role_is_allowed(String role, String from, String to) {
+        mockStore.status = from;
+        UpdateStoreStatusRequest request = new UpdateStoreStatusRequest();
+        request.status = to;
+
+        when(storeRepository.findByIdOptional(storeId)).thenReturn(Optional.of(mockStore));
+
+        storeService.updateStatus(storeId, ownerId, Set.of(role), request);
+
+        assertEquals(to, mockStore.status);
     }
 
     // List stores
