@@ -24,6 +24,5 @@ public class StoreResponse {
     public static class OwnerInfo {
         public UUID id;
         public String fullName;
-        public String email;
     }
 }
