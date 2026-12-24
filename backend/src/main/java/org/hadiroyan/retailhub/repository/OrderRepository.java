@@ -20,6 +20,10 @@ public class OrderRepository implements PanacheRepositoryBase<SalesOrder, UUID> 
         return findByIdOptional(id, LockModeType.PESSIMISTIC_WRITE);
     }
 
+    public Optional<SalesOrder> findByCustomerAndIdempotencyKey(UUID customerId, UUID idempotencyKey) {
+        return find("customer.id = ?1 AND idempotencyKey = ?2", customerId, idempotencyKey).firstResultOptional();
+    }
+
     // Customer — list of orders for a customer
     public List<SalesOrder> findByCustomer(UUID customerId, int page, int size) {
         return find("customer.id = ?1",

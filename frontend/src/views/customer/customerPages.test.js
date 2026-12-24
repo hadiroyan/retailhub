@@ -89,7 +89,10 @@ describe("CheckoutPage", () => {
     await click(wrapper, "Place Order");
     vi.advanceTimersByTime(2000);
 
-    const recipient = { recipientName: "Budi", phone: "0812", shippingAddress: "Jakarta", notes: undefined };
+    const recipient = {
+      recipientName: "Budi", phone: "0812", shippingAddress: "Jakarta", notes: undefined,
+      idempotencyKey: expect.any(String),
+    };
     expect(api.post.mock.calls).toEqual([
       ["/api/v1/orders", { ...recipient, storeId: "s1", items: [{ productId: "p1", quantity: 1 }] }],
       ["/api/v1/orders", { ...recipient, storeId: "s2", items: [{ productId: "p2", quantity: 1 }] }],

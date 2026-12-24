@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -63,6 +64,18 @@ public class OrderService {
                 email, request.storeId, request.items.size());
 
         User customer = findUserOrThrow(email);
+
+        if (request.idempotencyKey != null) {
+            // Lock the customer: a repeated request waits here, then finds the first order
+            userRepository.lock(customer);
+            Optional<SalesOrder> existing = orderRepository
+                    .findByCustomerAndIdempotencyKey(customer.id, request.idempotencyKey);
+            if (existing.isPresent()) {
+                LOG.infof("action=CREATE_ORDER_REPEATED customerId=%s orderId=%s", customer.id, existing.get().id);
+                return orderMapper.toResponse(existing.get());
+            }
+        }
+
         Store store = findStoreOrThrow(request.storeId);
 
         // Validate store is ACTIVE
@@ -76,6 +89,7 @@ public class OrderService {
         order.customer = customer;
         order.store = store;
         order.orderNumber = generateOrderNumber();
+        order.idempotencyKey = request.idempotencyKey;
         order.status = OrderStatus.PENDING.name();
         order.recipientName = request.recipientName;
         order.phone = request.phone;

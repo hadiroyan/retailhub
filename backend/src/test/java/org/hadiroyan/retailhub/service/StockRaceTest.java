@@ -13,6 +13,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
+import org.hadiroyan.retailhub.dto.request.CreateOrderItemRequest;
+import org.hadiroyan.retailhub.dto.request.CreateOrderRequest;
 import org.hadiroyan.retailhub.dto.request.UpdateOrderStatusRequest;
 import org.hadiroyan.retailhub.dto.request.UpdatePurchaseOrderStatusRequest;
 import org.hadiroyan.retailhub.exception.BadRequestException;
@@ -37,7 +39,7 @@ import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
 
-/** Requests that change the same stock or status at the same time, with the real database. */
+/** Repeated requests, or requests that change the same data at the same time, with the real database. */
 @QuarkusTest
 class StockRaceTest {
 
@@ -128,6 +130,57 @@ class StockRaceTest {
         });
 
         assertEquals(7, stock());
+    }
+
+    @RepeatedTest(3)
+    void should_create_one_order_when_the_same_request_arrives_twice_together() throws Exception {
+        UUID key = UUID.randomUUID();
+
+        int succeeded = runTogether(() -> createOrder(TestConstanst.CUSTOMER_EMAIL, key),
+                () -> createOrder(TestConstanst.CUSTOMER_EMAIL, key));
+
+        assertEquals(2, succeeded);
+        assertEquals(1, orderCount());
+    }
+
+    @Test
+    void should_return_the_existing_order_on_retry_even_after_the_store_closed() {
+        UUID key = UUID.randomUUID();
+        UUID first = createOrder(TestConstanst.CUSTOMER_EMAIL, key);
+        QuarkusTransaction.requiringNew().run(() -> Store.update("status = 'CLOSED' WHERE id = ?1", storeId));
+
+        assertEquals(first, createOrder(TestConstanst.CUSTOMER_EMAIL, key));
+        assertEquals(1, orderCount());
+    }
+
+    @Test
+    void should_create_separate_orders_for_another_key_another_customer_or_no_key() {
+        UUID key = UUID.randomUUID();
+        createOrder(TestConstanst.CUSTOMER_EMAIL, key);
+        createOrder(TestConstanst.CUSTOMER_EMAIL, UUID.randomUUID());
+        createOrder(TestConstanst.OWNER_EMAIL, key);
+        createOrder(TestConstanst.CUSTOMER_EMAIL, null);
+        createOrder(TestConstanst.CUSTOMER_EMAIL, null);
+
+        assertEquals(5, orderCount());
+    }
+
+    private UUID createOrder(String email, UUID key) {
+        CreateOrderItemRequest item = new CreateOrderItemRequest();
+        item.productId = productId;
+        item.quantity = 1;
+        CreateOrderRequest request = new CreateOrderRequest();
+        request.storeId = storeId;
+        request.recipientName = "Budi";
+        request.phone = "0812";
+        request.shippingAddress = "Jakarta";
+        request.items = List.of(item);
+        request.idempotencyKey = key;
+        return orderService.createOrder(email, request).id;
+    }
+
+    private long orderCount() {
+        return QuarkusTransaction.requiringNew().call(() -> SalesOrder.count("store.id", storeId));
     }
 
     /** Starts both actions together and returns how many succeeded. */
