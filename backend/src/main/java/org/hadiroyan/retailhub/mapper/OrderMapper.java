@@ -3,11 +3,16 @@ package org.hadiroyan.retailhub.mapper;
 import org.hadiroyan.retailhub.dto.response.OrderItemResponse;
 import org.hadiroyan.retailhub.dto.response.OrderResponse;
 import org.hadiroyan.retailhub.model.SalesOrder;
+import org.hadiroyan.retailhub.service.FileStorageService;
 
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
 
 @ApplicationScoped
 public class OrderMapper {
+
+    @Inject
+    FileStorageService fileStorageService;
 
     public OrderResponse toResponse(SalesOrder order) {
         OrderResponse response = new OrderResponse();
@@ -38,7 +43,7 @@ public class OrderMapper {
             itemResponse.sku = item.product.sku;
             itemResponse.name = item.product.name;
             itemResponse.imageUrl = item.product.imageUrls != null && !item.product.imageUrls.isEmpty()
-                    ? "/api/v1/files/" + item.product.imageUrls.get(0)
+                    ? fileStorageService.buildImageUrl(item.product.imageUrls.get(0))
                     : null;
             itemResponse.quantity = item.quantity;
             itemResponse.unitPrice = item.unitPrice;

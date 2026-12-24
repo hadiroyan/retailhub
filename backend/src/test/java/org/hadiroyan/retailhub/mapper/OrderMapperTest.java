@@ -3,8 +3,10 @@ package org.hadiroyan.retailhub.mapper;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.UUID;
 
 import org.hadiroyan.retailhub.dto.response.OrderResponse;
@@ -12,12 +14,22 @@ import org.hadiroyan.retailhub.model.Product;
 import org.hadiroyan.retailhub.model.SalesOrder;
 import org.hadiroyan.retailhub.model.SalesOrderItem;
 import org.hadiroyan.retailhub.model.Store;
+import org.hadiroyan.retailhub.service.FileStorageService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 
+@ExtendWith(MockitoExtension.class)
 class OrderMapperTest {
 
-    OrderMapper mapper = new OrderMapper();
+    @Mock
+    FileStorageService fileStorageService;
+
+    @InjectMocks
+    OrderMapper mapper;
 
     SalesOrder order;
 
@@ -56,6 +68,17 @@ class OrderMapperTest {
         assertEquals(2, response.items.get(0).quantity);
         assertEquals(BigDecimal.valueOf(30000), response.items.get(0).subtotal);
         assertNull(response.items.get(0).imageUrl);
+    }
+
+    @Test
+    void should_use_the_first_product_image_with_its_full_url() {
+        SalesOrderItem item = new SalesOrderItem();
+        item.product = new Product();
+        item.product.imageUrls = List.of("products/a", "products/b");
+        order.items.add(item);
+        when(fileStorageService.buildImageUrl("products/a")).thenReturn("https://cdn.test/products/a");
+
+        assertEquals("https://cdn.test/products/a", mapper.toResponse(order).items.get(0).imageUrl);
     }
 
     @Test
