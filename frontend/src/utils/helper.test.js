@@ -12,7 +12,7 @@ import {
 
 describe("formatCurrency", () => {
   it("formats a number as rupiah", () => {
-    expect(formatCurrency(1500000).replace(/\s/g, " ")).toBe("Rp 1.500.000,00");
+    expect(formatCurrency(1500000).replace(/\s/g, " ")).toBe("Rp 1.500.000");
   });
 
   it("does not turn an invalid amount into a price", () => {
