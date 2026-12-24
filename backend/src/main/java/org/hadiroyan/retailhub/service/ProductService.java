@@ -17,6 +17,7 @@ import org.hadiroyan.retailhub.mapper.ProductMapper;
 import org.hadiroyan.retailhub.model.Category;
 import org.hadiroyan.retailhub.model.Product;
 import org.hadiroyan.retailhub.model.Store;
+import org.hadiroyan.retailhub.model.StoreStatus;
 import org.hadiroyan.retailhub.repository.CategoryRepository;
 import org.hadiroyan.retailhub.repository.ProductRepository;
 import org.hadiroyan.retailhub.repository.StoreRepository;
@@ -98,7 +99,7 @@ public class ProductService {
         LOG.debugf("action=LIST_PRODUCTS_START storeId=%s name=%s categoryId=%s page=%d size=%d",
                 storeId, name, categoryId, page, size);
 
-        findStoreOrThrow(storeId);
+        findActiveStoreOrThrow(storeId);
 
         List<Product> products = productRepository.findPublicByStore(
                 storeId, name, categoryId, sortByPrice, page, size);
@@ -164,7 +165,7 @@ public class ProductService {
 
         LOG.debugf("action=GET_PRODUCT_BY_SKU_START storeId=%s sku=%s", storeId, sku);
 
-        findStoreOrThrow(storeId);
+        findActiveStoreOrThrow(storeId);
 
         Product product = productRepository.findPublicByStoreAndSku(storeId, sku)
                 .orElseThrow(() -> new NotFoundException("Product not found"));
@@ -257,6 +258,16 @@ public class ProductService {
     }
 
     // helper ------------------------------------------------------------------
+    /** For public endpoints: a suspended or closed store looks like it does not exist. */
+    private Store findActiveStoreOrThrow(UUID storeId) {
+        Store store = findStoreOrThrow(storeId);
+        if (!StoreStatus.ACTIVE.name().equals(store.status)) {
+            LOG.warnf("action=STORE_NOT_ACTIVE storeId=%s status=%s", storeId, store.status);
+            throw new NotFoundException("Store not found");
+        }
+        return store;
+    }
+
     private Store findStoreOrThrow(UUID storeId) {
         return storeRepository.findByIdOptional(storeId)
                 .orElseThrow(() -> {

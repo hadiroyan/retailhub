@@ -4,6 +4,10 @@ import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.everyItem;
+import static org.hamcrest.Matchers.hasKey;
+import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.UUID;
@@ -20,6 +24,8 @@ import org.hadiroyan.retailhub.util.TestData;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.junit.QuarkusTest;
@@ -80,6 +86,42 @@ class ProductFlowTest {
 
         given().get(products + "/" + ordered.sku).then().statusCode(200);
         given().get(products + "/" + draft.sku).then().statusCode(404);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "SUSPEND", "CLOSED" })
+    void should_not_show_products_of_an_inactive_store_to_the_public(String status) {
+        setStoreStatus(status);
+
+        given().get(products).then().statusCode(404);
+        given().get(products + "/" + ordered.sku).then().statusCode(404);
+    }
+
+    @Test
+    @TestSecurity(user = "owner", roles = "OWNER")
+    @JwtSecurity(claims = @Claim(key = "sub", value = OWNER_ID))
+    void should_show_products_of_a_suspended_store_to_the_owner() {
+        setStoreStatus("SUSPEND");
+
+        given().get(products + "/internal").then().statusCode(200).body("data.totalElements", equalTo(2));
+        given().get(products + "/" + ordered.sku + "/detail").then().statusCode(200);
+    }
+
+    @Test
+    void should_not_show_the_owner_email_to_the_public() {
+        given().get("/api/v1/stores/" + ordered.store.slug).then()
+                .statusCode(200)
+                .body("data.owner.fullName", notNullValue())
+                .body("data.owner", not(hasKey("email")));
+
+        given().get("/api/v1/stores").then()
+                .statusCode(200)
+                .body("data.content.owner", everyItem(not(hasKey("email"))));
+    }
+
+    private void setStoreStatus(String status) {
+        QuarkusTransaction.requiringNew()
+                .run(() -> Store.update("status = ?1 WHERE id = ?2", status, ordered.store.id));
     }
 
     @Test

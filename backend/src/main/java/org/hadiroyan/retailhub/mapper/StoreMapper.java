@@ -25,7 +25,6 @@ public class StoreMapper {
             StoreResponse.OwnerInfo ownerInfo = new StoreResponse.OwnerInfo();
             ownerInfo.id = store.owner.id;
             ownerInfo.fullName = store.owner.fullName;
-            ownerInfo.email = store.owner.email;
             response.owner = ownerInfo;
         }
 
