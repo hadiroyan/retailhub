@@ -351,6 +351,34 @@ describe("ProductListPage form and images", () => {
     expect(api.post).not.toHaveBeenCalled();
   });
 
+  it("sends the stock of an edited product only when it was changed", async () => {
+    api.put.mockResolvedValue(ok(product));
+    const wrapper = await mountPage(ProductListPage);
+    const stockInput = () => wrapper.findAll('[placeholder="0"]').at(-1);
+
+    await click(wrapper, "Edit");
+    await field(wrapper, "Product name").setValue("Boots 2");
+    await click(wrapper, "Save Changes");
+
+    expect(api.put.mock.lastCall[1]).toEqual({
+      name: "Boots 2", description: "", price: 10000, minStockLevel: 2, categoryId: "c1", status: "ACTIVE",
+    });
+
+    await click(wrapper, "Edit");
+    await stockInput().setValue("0");
+    await click(wrapper, "Save Changes");
+
+    expect(api.put.mock.lastCall[1].stockQuantity).toBe(0);
+  });
+
+  it("gives STAFF only the image button", async () => {
+    start("STAFF");
+    const wrapper = await mountPage(ProductListPage);
+
+    expect(findButtons(wrapper, "Manage Images")).toHaveLength(1);
+    for (const label of ["Add Product", "Edit", "Delete"]) expect(findButtons(wrapper, label), label).toHaveLength(0);
+  });
+
   it("keeps the form open when the server rejects an update", async () => {
     api.put.mockRejectedValue(rejection("Category not found", 404));
     const wrapper = await mountPage(ProductListPage);

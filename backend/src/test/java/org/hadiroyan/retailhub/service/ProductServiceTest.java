@@ -218,6 +218,43 @@ class ProductServiceTest {
         assertEquals("iPhone 15 Pro", product.name);
     }
 
+    @Test
+    void should_update_stock_and_status_when_sent() {
+        UpdateProductRequest request = new UpdateProductRequest();
+        request.name = "iPhone 15";
+        request.stockQuantity = 0;
+        request.minStockLevel = 0;
+        request.status = "DRAFT";
+
+        mockStoreAccess(Set.of("OWNER", "ADMIN", "MANAGER"), true);
+        when(productRepository.findByIdOptional(productId)).thenReturn(Optional.of(product));
+
+        productService.updateProduct(storeId, productId, userId, request);
+
+        assertEquals(0, product.stockQuantity);
+        assertEquals(0, product.minStockLevel);
+        assertEquals("DRAFT", product.status);
+    }
+
+    @Test
+    void should_keep_stock_and_status_when_not_sent() {
+        UpdateProductRequest request = new UpdateProductRequest();
+        request.name = "iPhone 15 Pro";
+        product.stockQuantity = 6;
+        product.minStockLevel = 3;
+        product.status = "DRAFT";
+
+        mockStoreAccess(Set.of("OWNER", "ADMIN", "MANAGER"), true);
+        when(productRepository.findByIdOptional(productId)).thenReturn(Optional.of(product));
+
+        productService.updateProduct(storeId, productId, userId, request);
+
+        assertEquals("iPhone 15 Pro", product.name);
+        assertEquals(6, product.stockQuantity);
+        assertEquals(3, product.minStockLevel);
+        assertEquals("DRAFT", product.status);
+    }
+
     // delete product
     @Test
     void should_delete_product_success() {

@@ -59,7 +59,7 @@ List endpoints accept `page` (from 0) and `size` (1 to 100). Values out of range
 | GET    | `/api/v1/stores/{storeId}/products/internal`     | List products with detail (OWNER, ADMIN, MANAGER, STAFF) |
 | GET    | `/api/v1/stores/{storeId}/products/{sku}`        | Product detail by SKU (Public, 404 for DRAFT or if the store is not ACTIVE) |
 | GET    | `/api/v1/stores/{storeId}/products/{sku}/detail` | Product detail by SKU (INTERNAL: OWNER, ADMIN, MANAGER)  |
-| PUT    | `/api/v1/stores/{storeId}/products/{id}`         | Update product (OWNER, ADMIN, MANAGER)                   |
+| PUT    | `/api/v1/stores/{storeId}/products/{id}`         | Update product (OWNER, ADMIN, MANAGER). Stock, min stock and status keep their value if not sent |
 | DELETE | `/api/v1/stores/{storeId}/products/{id}`         | Delete product (OWNER, ADMIN, MANAGER), 409 if ordered   |
 
 ### Product Images

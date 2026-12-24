@@ -69,7 +69,7 @@
                         <th class="text-left px-4 py-3 font-medium text-gray-600">Cost Price</th>
                         <th class="text-left px-4 py-3 font-medium text-gray-600">Stock</th>
                         <th class="text-left px-4 py-3 font-medium text-gray-600">Status</th>
-                        <th v-if="canWrite" class="text-left px-4 py-3 font-medium text-gray-600">Actions</th>
+                        <th v-if="canManageImages" class="text-left px-4 py-3 font-medium text-gray-600">Actions</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-100">
@@ -106,19 +106,19 @@
                                 {{ product.status }}
                             </span>
                         </td>
-                        <td v-if="canWrite" class="px-4 py-3">
+                        <td v-if="canManageImages" class="px-4 py-3">
                             <div class="flex items-center gap-1">
                                 <button @click="openImages(product)"
                                     class="p-1.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
                                     title="Manage Images">
                                     <i class="fas fa-image text-xs"></i>
                                 </button>
-                                <button @click="openEdit(product)"
+                                <button v-if="canWrite" @click="openEdit(product)"
                                     class="p-1.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
                                     title="Edit">
                                     <i class="fas fa-pen text-xs"></i>
                                 </button>
-                                <button @click="openDelete(product)"
+                                <button v-if="canWrite" @click="openDelete(product)"
                                     class="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
                                     title="Delete">
                                     <i class="fas fa-trash text-xs"></i>
@@ -338,8 +338,9 @@ const filterCategory = ref('');
 const sortByPrice = ref('');
 
 const canWrite = computed(() =>
-    [ROLES.OWNER, ROLES.ADMIN, ROLES.MANAGER, ROLES.STAFF].includes(userRole.value)
+    [ROLES.OWNER, ROLES.ADMIN, ROLES.MANAGER].includes(userRole.value)
 );
+const canManageImages = computed(() => canWrite.value || userRole.value === ROLES.STAFF);
 
 // Flatten categories for select (root + children)
 const allCategories = computed(() => {
@@ -437,6 +438,8 @@ const handleSubmit = async () => {
         if (!data.costPrice) delete data.costPrice;
 
         if (isEdit.value) {
+            // An order may have lowered the stock since this list was loaded
+            if (data.stockQuantity === selectedProduct.value.stockQuantity) delete data.stockQuantity;
             await storeStore.updateProduct(storeId.value, selectedProduct.value.id, data);
         } else {
             await storeStore.createProduct(storeId.value, data);
