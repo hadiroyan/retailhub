@@ -7,8 +7,13 @@
             <p class="text-sm text-gray-500 mt-0.5">Update your store information</p>
         </div>
 
+        <!-- Error -->
+        <div v-if="loadError" class="p-4 bg-red-50 border border-red-200 rounded-lg text-sm text-red-600">
+            {{ loadError }}
+        </div>
+
         <!-- Loading -->
-        <div v-if="!activeStore" class="flex items-center justify-center py-20">
+        <div v-else-if="loadingStore || !activeStore" class="flex items-center justify-center py-20">
             <i class="fas fa-spinner fa-spin text-blue-600 text-2xl"></i>
         </div>
 
@@ -74,7 +79,7 @@
 </template>
 
 <script setup>
-import { ref } from 'vue';
+import { onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { storeToRefs } from 'pinia';
 import DashboardLayout from '../../layouts/DashboardLayout.vue';
@@ -94,6 +99,15 @@ const showDeleteModal = ref(false);
 const targetStatus = ref('');
 const statusLoading = ref(false);
 const deleteLoading = ref(false);
+const loadingStore = ref(true);
+const loadError = ref(null);
+
+onMounted(async () => {
+    // After a refresh activeStore only has the name: load all fields, or saving would clear the others
+    if (activeStore.value) await storeStore.fetchStoreBySlug(activeStore.value.slug);
+    loadError.value = activeStore.value ? error.value : 'Store not found.';
+    loadingStore.value = false;
+});
 
 const handleUpdate = async (data) => {
     try {

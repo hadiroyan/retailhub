@@ -18,9 +18,11 @@ export function resetPage(role = null, params = {}) {
   vi.resetAllMocks();
   vi.spyOn(console, "log").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.spyOn(window.location, "assign").mockImplementation(() => {});
   setActivePinia(createPinia());
   loginAs(role);
   route.params = params;
+  route.query = {};
 }
 
 export function loginAs(role, data = {}) {

@@ -623,6 +623,14 @@ describe("EditStorePage", () => {
     expect(router.push).not.toHaveBeenCalled();
   });
 
+  it("loads the store when only another page of the list was loaded", async () => {
+    useStoreStore().stores = [{ ...store, id: "other" }];
+    const wrapper = await mountPage(EditStorePage);
+
+    expect(field(wrapper, "e.g. Shoes Store Jakarta").element.value).toBe("Toko A");
+    expect(api.get).toHaveBeenCalledWith("/api/v1/stores", { params: { page: 0, size: 100 } });
+  });
+
   it("shows no form for a store the owner does not have", async () => {
     answerGet({ "/api/v1/stores": pageOf([{ ...store, id: "other" }]) });
     const wrapper = await mountPage(EditStorePage);
@@ -633,7 +641,28 @@ describe("EditStorePage", () => {
 });
 
 describe("StoreSettingPage", () => {
-  beforeEach(() => useStoreStore().setActiveStore(store));
+  beforeEach(() => {
+    useStoreStore().setActiveStore(store);
+    answerGet({ "/api/v1/stores/toko-a": store });
+  });
+
+  it("loads all fields before it shows the form", async () => {
+    useStoreStore().setActiveStore({ id: "s1", name: "Toko A", slug: "toko-a" });
+    api.put.mockResolvedValue(ok(store));
+    const wrapper = await mountPage(StoreSettingPage);
+
+    await submit(wrapper);
+
+    expect(api.put.mock.lastCall).toEqual([S, expect.objectContaining({ address: "Jakarta", phone: "0812" })]);
+  });
+
+  it("shows the error in place of the form when the store cannot be loaded", async () => {
+    api.get.mockRejectedValue(rejection("Store not found", 404));
+    const wrapper = await mountPage(StoreSettingPage);
+
+    expect(wrapper.text()).toContain("Store not found");
+    expect(wrapper.find("form").exists()).toBe(false);
+  });
 
   it("closes the store after confirmation", async () => {
     api.patch.mockResolvedValue(ok({ ...store, status: "CLOSED" }));
@@ -677,7 +706,7 @@ describe("StoreSettingPage", () => {
   });
 
   it("offers no status change or delete for a suspended store", async () => {
-    useStoreStore().setActiveStore({ ...store, status: "SUSPEND" });
+    answerGet({ "/api/v1/stores/toko-a": { ...store, status: "SUSPEND" } });
     const text = (await mountPage(StoreSettingPage)).text();
 
     expect(text).toContain("SUSPEND");
@@ -687,7 +716,10 @@ describe("StoreSettingPage", () => {
   it("offers no action without an active store", async () => {
     useStoreStore().setActiveStore(null);
 
-    expect((await mountPage(StoreSettingPage)).findAll("button")).toHaveLength(0);
+    const wrapper = await mountPage(StoreSettingPage);
+
+    expect(wrapper.findAll("button")).toHaveLength(0);
+    expect(wrapper.text()).toContain("Store not found.");
   });
 });
 

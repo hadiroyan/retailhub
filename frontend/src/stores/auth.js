@@ -1,7 +1,7 @@
 import { defineStore } from "pinia";
 import { ref, computed } from "vue";
 import authService from "../services/authService";
-import { parseJwt } from "../utils/helper";
+import { ROUTE_PATHS } from "../utils/constants";
 
 export const useAuthStore = defineStore("auth", () => {
   // State
@@ -205,7 +205,8 @@ export const useAuthStore = defineStore("auth", () => {
       console.error("Logout error (cleared local state anyway):", err);
     } finally {
       resetAuth();
-      loading.value = false;
+      // A full page load, not router.push: it also clears the cart and store data of this account
+      window.location.assign(ROUTE_PATHS.LOGIN);
     }
   }
 

@@ -54,9 +54,9 @@ const currentStore = computed(() =>
 );
 
 onMounted(async () => {
-    // If stores data hasn't been fetched yet (accessed directly via URL), fetch it first
-    if (stores.value.length === 0) {
-        await storeStore.fetchStores();
+    // The store is not in the list yet (accessed directly via URL): fetch all stores of the owner
+    if (!currentStore.value) {
+        await storeStore.fetchStores(0, 100);
     }
     loadingStore.value = false;
 });

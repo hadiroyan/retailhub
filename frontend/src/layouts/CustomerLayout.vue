@@ -162,7 +162,6 @@ const navigate = (routeName) => {
 
 const handleLogout = async () => {
     await authStore.logout();
-    router.push({ name: ROUTE_NAMES.LOGIN });
 };
 
 const isDropdownOpen = ref(false)
