@@ -83,8 +83,8 @@ public class EmployeeServiceTest {
         when(userRoleRepository.userHasRoleInStore(userId, "OWNER", storeId))
                 .thenReturn(true);
 
-        when(userRepository.existsByEmail(anyString()))
-                .thenReturn(false);
+        when(userRepository.findByEmail("test@mail.com"))
+                .thenReturn(Optional.empty());
 
         when(passwordService.hash(anyString()))
                 .thenReturn("hashed-password");
@@ -128,13 +128,19 @@ public class EmployeeServiceTest {
         when(userRoleRepository.userHasRoleInStore(any(), eq("OWNER"), any()))
                 .thenReturn(true);
 
-        when(userRepository.existsByEmail(anyString()))
-                .thenReturn(true);
+        User existing = new User("test@mail.com", "old-hash", "Old Name");
+        existing.id = UUID.randomUUID();
+        when(userRepository.findByEmail("test@mail.com"))
+                .thenReturn(Optional.of(existing));
+        when(userRoleRepository.findByUserId(existing.id))
+                .thenReturn(List.of(new UserRole()));
 
         assertThrows(EmailAlreadyExistsException.class,
                 () -> employeeService.createEmployee(request, userId, storeId, Set.of("OWNER")));
 
         verify(userRepository, never()).persist(any(User.class));
+        verify(userRoleRepository, never()).persist(any(UserRole.class));
+        assertEquals("old-hash", existing.password);
     }
 
     @Test

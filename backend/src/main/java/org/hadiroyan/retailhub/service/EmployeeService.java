@@ -47,6 +47,9 @@ public class EmployeeService {
     private PasswordService passwordService;
 
     @Inject
+    private TokenRevocationService tokenRevocationService;
+
+    @Inject
     private StoreRepository storeRepository;
 
     @Inject
@@ -72,17 +75,13 @@ public class EmployeeService {
         checkWritePermission(userId, storeId);
         validateRoleAssignment(userId, storeId, request.role);
 
-        if (userRepository.existsByEmail(email)) {
-            LOG.warnf("action=CREATE_EMPLOYEE_EMAIL_EXISTS userId=%s storeId=%s email=%s role=%s",
-                    userId,
-                    storeId,
-                    email,
-                    request.role);
-            throw new EmailAlreadyExistsException(email);
+        User user = userRepository.findByEmail(email).orElse(null);
+        if (user == null) {
+            user = new User(email, passwordService.hash(request.password), fullName);
+            userRepository.persist(user);
+        } else {
+            restartRemovedAccount(user, request.password, fullName);
         }
-
-        User user = new User(email, passwordService.hash(request.password), fullName);
-        userRepository.persist(user);
 
         Role role = roleRepository.findByName(request.role).orElseThrow(() -> {
             LOG.warnf("action=ROLE_NOT_FOUND userId=%s role=%s", userId, request.role);
@@ -203,6 +202,26 @@ public class EmployeeService {
     }
 
     // Helper
+
+    /**
+     * Only a removed employee has an account without any role. Hired again, the account starts over:
+     * the store that hires knows the new password, so it must not see the old personal data.
+     */
+    private void restartRemovedAccount(User user, String password, String fullName) {
+        // Two stores may hire the same person at the same time
+        userRepository.lock(user);
+        if (!user.enabled || !userRoleRepository.findByUserId(user.id).isEmpty()) {
+            LOG.warnf("action=CREATE_EMPLOYEE_EMAIL_EXISTS targetUserId=%s", user.id);
+            throw new EmailAlreadyExistsException(user.email);
+        }
+
+        user.password = passwordService.hash(password);
+        user.fullName = fullName;
+        user.phone = null;
+        user.address = null;
+        tokenRevocationService.revokeAll(user.id);
+    }
+
     private Store findStoreOrThrow(UUID storeId) {
         return storeRepository.findByIdOptional(storeId)
                 .orElseThrow(() -> {

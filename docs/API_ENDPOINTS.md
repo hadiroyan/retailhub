@@ -76,7 +76,7 @@ List endpoints accept `page` (from 0) and `size` (1 to 100). Values out of range
 
 | Method | Endpoint                                            | Description                            |
 | ------ | --------------------------------------------------- | -------------------------------------- |
-| POST   | `/api/v1/stores/{storeId}/employees`                | Create employee (OWNER, ADMIN)         |
+| POST   | `/api/v1/stores/{storeId}/employees`                | Create employee (OWNER, ADMIN). The email of a removed employee can be used again, any other existing email returns 409 |
 | GET    | `/api/v1/stores/{storeId}/employees`                | List employees (OWNER, ADMIN, MANAGER) |
 | PUT    | `/api/v1/stores/{storeId}/employees/{targetUserId}` | Update employee role (OWNER, ADMIN)    |
 | DELETE | `/api/v1/stores/{storeId}/employees/{targetUserId}` | Remove employee (OWNER, ADMIN)         |
