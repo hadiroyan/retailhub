@@ -179,6 +179,39 @@ describe.each(Object.entries(stores))("%s", (_, { use, service, list, create, up
   });
 });
 
+describe("createOrder idempotency key", () => {
+  const order = (quantity) => ({ storeId: "s1", items: [{ productId: "p1", quantity }] });
+  const sentKeys = () => orderService.createOrder.mock.calls.map(([data]) => data.idempotencyKey);
+  let store;
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    setActivePinia(createPinia());
+    store = useOrderStore();
+  });
+
+  it("is the same when the same order is retried after a failure", async () => {
+    orderService.createOrder.mockRejectedValueOnce(failure).mockResolvedValue({ data: saved });
+
+    await expect(store.createOrder(order(1))).rejects.toBe(failure);
+    await store.createOrder(order(1));
+
+    const [first, second] = sentKeys();
+    expect(first).toMatch(/^[0-9a-f-]{36}$/);
+    expect(second).toBe(first);
+  });
+
+  it("is new for a changed order and for the same order after a success", async () => {
+    orderService.createOrder.mockRejectedValueOnce(failure).mockResolvedValue({ data: saved });
+
+    await expect(store.createOrder(order(1))).rejects.toBe(failure);
+    await store.createOrder(order(2));
+    await store.createOrder(order(2));
+
+    expect(new Set(sentKeys()).size).toBe(3);
+  });
+});
+
 describe("single item actions", () => {
   // [use, service, action, service function, arguments, state that holds the item]
   const rows = [

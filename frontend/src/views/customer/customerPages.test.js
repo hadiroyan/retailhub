@@ -89,7 +89,10 @@ describe("CheckoutPage", () => {
     await click(wrapper, "Place Order");
     vi.advanceTimersByTime(2000);
 
-    const recipient = { recipientName: "Budi", phone: "0812", shippingAddress: "Jakarta", notes: undefined };
+    const recipient = {
+      recipientName: "Budi", phone: "0812", shippingAddress: "Jakarta", notes: undefined,
+      idempotencyKey: expect.any(String),
+    };
     expect(api.post.mock.calls).toEqual([
       ["/api/v1/orders", { ...recipient, storeId: "s1", items: [{ productId: "p1", quantity: 1 }] }],
       ["/api/v1/orders", { ...recipient, storeId: "s2", items: [{ productId: "p2", quantity: 1 }] }],
@@ -108,6 +111,26 @@ describe("CheckoutPage", () => {
     expect(wrapper.text()).toContain("Insufficient stock");
     expect(useCartStore().totalItems).toBe(1);
     expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it("does not repeat a placed order when another store fails and the customer retries", async () => {
+    useCartStore().addItem(hat, storeB);
+    api.post.mockResolvedValueOnce(ok({ id: "o1" })).mockRejectedValueOnce(rejection("Insufficient stock"));
+    const wrapper = await mountPage(CheckoutPage);
+
+    await click(wrapper, "Place Order");
+
+    expect(wrapper.text()).toContain("Order placed for Toko A");
+    expect(wrapper.text()).toContain("Insufficient stock");
+    expect(useCartStore().items.map((item) => item.productId)).toEqual(["p2"]);
+
+    api.post.mockResolvedValue(ok({ id: "o2" }));
+    await click(wrapper, "Place Order");
+    vi.advanceTimersByTime(2000);
+
+    expect(api.post.mock.calls.map(([, order]) => order.storeId)).toEqual(["s1", "s2", "s2"]);
+    expect(useCartStore().isEmpty).toBe(true);
+    expect(router.push).toHaveBeenCalledWith({ name: "order-history" });
   });
 
   it("does not send an order without a phone number", async () => {

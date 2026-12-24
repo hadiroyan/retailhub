@@ -23,11 +23,19 @@ export const useOrderStore = defineStore("order", () => {
   // Customer actions
   // =========================================================================
 
+  // Keys of orders without a successful answer yet, by order content
+  const pendingKeys = {};
+
   async function createOrder(data) {
     loading.value = true;
     error.value = null;
+    // A retry of the same order reuses its key, so the server does not create it twice.
+    // randomUUID only exists on https or localhost; without a key the order still works.
+    const content = JSON.stringify(data);
+    pendingKeys[content] ??= crypto.randomUUID?.();
     try {
-      const response = await orderService.createOrder(data);
+      const response = await orderService.createOrder({ ...data, idempotencyKey: pendingKeys[content] });
+      delete pendingKeys[content];
       orders.value.unshift(response.data);
       totalOrders.value++;
       return response.data;

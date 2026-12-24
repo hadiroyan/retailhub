@@ -65,6 +65,7 @@ They run automatically when the application starts.
 | V6      | `alter_sales_orders_tables.sql`                              | Add phone/recipient_name to sales_orders                                                                  |
 | V7      | `remove_order_date_and_make_exptected_delivery_nullable.sql` | Remove order_date from purchase_orders (redundant with created_at)                                        |
 | V8      | `email_verification_tokens.sql`                              | Add email_verification_tokens table                                                                       |
+| V9      | `add_idempotency_key_to_sales_orders.sql`                    | Add idempotency_key to sales_orders, unique per customer                                                  |
 
 Each migration is incremental and should never be modified after being committed.
 

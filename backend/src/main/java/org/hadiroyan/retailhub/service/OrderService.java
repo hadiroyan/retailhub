@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -63,6 +64,18 @@ public class OrderService {
                 email, request.storeId, request.items.size());
 
         User customer = findUserOrThrow(email);
+
+        if (request.idempotencyKey != null) {
+            // Lock the customer: a repeated request waits here, then finds the first order
+            userRepository.lock(customer);
+            Optional<SalesOrder> existing = orderRepository
+                    .findByCustomerAndIdempotencyKey(customer.id, request.idempotencyKey);
+            if (existing.isPresent()) {
+                LOG.infof("action=CREATE_ORDER_REPEATED customerId=%s orderId=%s", customer.id, existing.get().id);
+                return orderMapper.toResponse(existing.get());
+            }
+        }
+
         Store store = findStoreOrThrow(request.storeId);
 
         // Validate store is ACTIVE
@@ -76,6 +89,7 @@ public class OrderService {
         order.customer = customer;
         order.store = store;
         order.orderNumber = generateOrderNumber();
+        order.idempotencyKey = request.idempotencyKey;
         order.status = OrderStatus.PENDING.name();
         order.recipientName = request.recipientName;
         order.phone = request.phone;
@@ -155,7 +169,7 @@ public class OrderService {
     public OrderResponse cancelOrder(UUID orderId, UUID customerId) {
         LOG.debugf("action=CANCEL_ORDER_START customerId=%s orderId=%s", customerId, orderId);
 
-        SalesOrder order = findOrderOrThrow(orderId);
+        SalesOrder order = findOrderForUpdateOrThrow(orderId);
 
         if (!order.customer.id.equals(customerId)) {
             LOG.warnf("action=CANCEL_ORDER_DENIED_ACCESS customerId=%s orderId=%s orderCustomerId=%s",
@@ -212,7 +226,7 @@ public class OrderService {
         LOG.debugf("action=UPDATE_ORDER_STATUS_START requesterId=%s orderId=%s status=%s",
                 requesterId, orderId, request.status);
 
-        SalesOrder order = findOrderOrThrow(orderId);
+        SalesOrder order = findOrderForUpdateOrThrow(orderId);
         checkStorePermission(requesterId, order.store.id);
 
         OrderStatus currentStatus = OrderStatus.valueOf(order.status);
@@ -267,6 +281,7 @@ public class OrderService {
     }
 
     private void deductStock(SalesOrder order) {
+        productRepository.lockBySalesOrder(order.id);
         for (SalesOrderItem item : order.items) {
             Product product = item.product;
             if (product.stockQuantity < item.quantity) {
@@ -285,6 +300,7 @@ public class OrderService {
     }
 
     private void restoreStock(SalesOrder order) {
+        productRepository.lockBySalesOrder(order.id);
         for (SalesOrderItem item : order.items) {
             item.product.stockQuantity += item.quantity;
             LOG.debugf("action=STOCK_RESTORED productId=%s quantity=%d restored=%d",
@@ -349,10 +365,17 @@ public class OrderService {
 
     private SalesOrder findOrderOrThrow(UUID orderId) {
         return orderRepository.findByIdOptional(orderId)
-                .orElseThrow(() -> {
-                    LOG.warnf("action=ORDER_NOT_FOUND orderId=%s", orderId);
-                    return new NotFoundException("Order not found");
-                });
+                .orElseThrow(() -> orderNotFound(orderId));
+    }
+
+    private SalesOrder findOrderForUpdateOrThrow(UUID orderId) {
+        return orderRepository.findByIdForUpdate(orderId)
+                .orElseThrow(() -> orderNotFound(orderId));
+    }
+
+    private NotFoundException orderNotFound(UUID orderId) {
+        LOG.warnf("action=ORDER_NOT_FOUND orderId=%s", orderId);
+        return new NotFoundException("Order not found");
     }
 
 }

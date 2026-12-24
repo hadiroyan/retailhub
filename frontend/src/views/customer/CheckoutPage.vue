@@ -292,6 +292,7 @@ const handlePlaceOrder = async () => {
 
     loading.value = true;
     serverError.value = null;
+    const placedStores = [];
 
     try {
         // Loop cartStores — create one order per store
@@ -307,16 +308,21 @@ const handlePlaceOrder = async () => {
                     quantity: item.quantity,
                 })),
             });
+            // Remove it right away, so a retry after a failure does not order it again
+            cartStore.removeStoreItems(storeGroup.storeId);
+            placedStores.push(storeGroup.storeName);
         }
 
         orderSuccess.value = true;
-        cartStore.clearCart();
         setTimeout(() => {
             router.push({ name: ROUTE_NAMES.ORDER_HISTORY });
         }, 2000);
 
     } catch (err) {
-        serverError.value = err.response?.data?.message || 'Failed to place order. Please try again.';
+        const message = err.response?.data?.message || 'Failed to place order. Please try again.';
+        serverError.value = placedStores.length
+            ? `Order placed for ${placedStores.join(', ')}. The items left in your cart were not ordered: ${message}`
+            : message;
     } finally {
         loading.value = false;
     }

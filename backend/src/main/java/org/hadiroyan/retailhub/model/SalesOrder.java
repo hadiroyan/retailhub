@@ -50,6 +50,9 @@ public class SalesOrder extends PanacheEntityBase {
     @Column(nullable = false, length = 20)
     public String status = "PENDING";
 
+    @Column(name = "idempotency_key", updatable = false)
+    public UUID idempotencyKey;
+
     @Column(name = "total_amount", nullable = false, precision = 15, scale = 2)
     public BigDecimal totalAmount = BigDecimal.ZERO;
 
