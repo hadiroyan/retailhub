@@ -77,7 +77,7 @@
         <!-- Delete modal -->
         <DeleteConfirmModal v-model="showDeleteModal" :title="`Delete ${selectedStore?.name}?`"
             description="This store and all its data will be permanently deleted. This action cannot be undone."
-            :loading="deleteLoading" @confirm="handleDelete" />
+            :loading="deleteLoading" :error="deleteError" @confirm="handleDelete" />
 
     </DashboardLayout>
 </template>
@@ -99,6 +99,7 @@ const { stores, totalStores, currentPage, pageSize, loading, error } = storeToRe
 const showDeleteModal = ref(false);
 const selectedStore = ref(null);
 const deleteLoading = ref(false);
+const deleteError = ref(null);
 
 onMounted(() => {
     storeStore.fetchStores();
@@ -115,16 +116,20 @@ const openEdit = (store) => {
 
 const openDelete = (store) => {
     selectedStore.value = store;
+    deleteError.value = null;
     showDeleteModal.value = true;
 };
 
 const handleDelete = async () => {
     if (!selectedStore.value) return;
     deleteLoading.value = true;
+    deleteError.value = null;
     try {
         await storeStore.deleteStore(selectedStore.value.id);
         showDeleteModal.value = false;
         selectedStore.value = null;
+    } catch (err) {
+        deleteError.value = err.response?.data?.message || 'Failed to delete store';
     } finally {
         deleteLoading.value = false;
     }

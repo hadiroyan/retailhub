@@ -54,6 +54,7 @@ const cases = {
     ["deleteCategory", ["s1", "c1"], "delete", [`${S}/categories/c1`]],
     ["listProducts", ["s1", params], "get", [`${S}/products`, { params }]],
     ["getInternalProducts", ["s1", params], "get", [`${S}/products/internal`, { params }]],
+    ["getLowStockCount", ["s1"], "get", [`${S}/products/internal/low-stock-count`]],
     ["getProductBySku", ["s1", "SKU"], "get", [`${S}/products/SKU`]],
     ["getProductDetail", ["s1", "SKU"], "get", [`${S}/products/SKU/detail`]],
     ["createProduct", ["s1", body], "post", [`${S}/products`, body]],

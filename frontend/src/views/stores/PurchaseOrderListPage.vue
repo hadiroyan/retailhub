@@ -385,6 +385,8 @@ import { ref, computed, onMounted } from 'vue';
 import { useRoute } from 'vue-router';
 import { storeToRefs } from 'pinia';
 import DashboardLayout from '../../layouts/DashboardLayout.vue';
+import { storeService } from '../../services/storeService';
+import { supplierService } from '../../services/supplierService';
 import { useSupplierStore } from '../../stores/supplierStore';
 import { useStoreStore } from '../../stores/storeStore';
 import { useAuthStore } from '../../stores/auth';
@@ -396,8 +398,7 @@ const supplierStore = useSupplierStore();
 const storeStore = useStoreStore();
 const authStore = useAuthStore();
 
-const { purchaseOrders, totalPurchaseOrders, suppliers, loading, error } = storeToRefs(supplierStore);
-const { products } = storeToRefs(storeStore);
+const { purchaseOrders, totalPurchaseOrders, loading, error } = storeToRefs(supplierStore);
 const { userRole } = storeToRefs(authStore);
 
 const storeId = computed(() => route.params.storeId || storeStore.activeStore?.id);
@@ -450,6 +451,18 @@ const defaultForm = () => ({
 });
 
 const form = ref(defaultForm());
+const suppliers = ref([]);
+const products = ref([]);
+
+// shortcut: loads every page, use a search field when stores have thousands of products
+const loadAll = async (fetchPage) => {
+    const items = [];
+    for (let page = 0; ; page++) {
+        const { content, totalElements } = (await fetchPage(storeId.value, { page, size: 100 })).data;
+        items.push(...content);
+        if (!content.length || items.length >= totalElements) return items;
+    }
+};
 
 const estimatedTotal = computed(() => {
     return form.value.items.reduce((total, item) => {
@@ -470,10 +483,18 @@ const removeItem = (index) => {
     }
 };
 
-const openCreate = () => {
+const openCreate = async () => {
     form.value = defaultForm();
     formError.value = null;
     showFormModal.value = true;
+    try {
+        [suppliers.value, products.value] = await Promise.all([
+            loadAll(supplierService.listSuppliers),
+            loadAll(storeService.getInternalProducts),
+        ]);
+    } catch (err) {
+        formError.value = err.response?.data?.message || 'Failed to load suppliers and products';
+    }
 };
 
 const closeFormModal = () => {
@@ -564,10 +585,7 @@ const handleUpdateStatus = async () => {
     }
 };
 
-onMounted(async () => {
-    // Load suppliers and products into the form
-    await supplierStore.fetchSuppliers(storeId.value, { page: 0, size: 100 });
-    await storeStore.fetchInternalProducts(storeId.value, { page: 0, size: 100 });
+onMounted(() => {
     fetchWithFilters();
 });
 </script>

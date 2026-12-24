@@ -162,7 +162,8 @@ describe.each(Object.entries(stores))("%s", (_, { use, service, list, create, up
 
       expect(store[listState]).toEqual([old(), other()]);
       expect(store[totalState]).toBe(2);
-      expect(store.error).toBe("Rejected by server");
+      // `error` replaces the whole list on the page, so only a failed load may set it
+      expect(store.error).toBeNull();
       expect(store.loading).toBe(false);
     },
   );
@@ -321,20 +322,20 @@ describe("storeStore, other actions", () => {
     expect(store.error).toBe("Rejected by server");
   });
 
-  it("fetchInternalProducts counts only products below the minimum stock", async () => {
-    storeService.getInternalProducts.mockResolvedValue({
-      data: {
-        content: [
-          { id: "1", stockQuantity: 2, minStockLevel: 5 },
-          { id: "2", stockQuantity: 5, minStockLevel: 5 },
-          { id: "3", stockQuantity: 9, minStockLevel: 5 },
-        ],
-        totalElements: 3,
-      },
-    });
+  it("fetchLowStockCount stores the count of the whole store", async () => {
+    storeService.getLowStockCount.mockResolvedValue({ data: 12 });
 
-    await store.fetchInternalProducts("s1");
+    await store.fetchLowStockCount("s1");
 
-    expect(store.lowStockProducts).toBe(1);
+    expect(store.lowStockProducts).toBe(12);
+  });
+
+  it("fetchLowStockCount sets the error on failure", async () => {
+    storeService.getLowStockCount.mockRejectedValue(failure);
+
+    await store.fetchLowStockCount("s1");
+
+    expect(store.lowStockProducts).toBe(0);
+    expect(store.error).toBe("Rejected by server");
   });
 });

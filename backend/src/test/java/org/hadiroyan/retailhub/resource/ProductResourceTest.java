@@ -322,6 +322,33 @@ public class ProductResourceTest {
         verifyNoInteractions(productService);
     }
 
+    // Low stock count
+    @Test
+    @TestSecurity(user = "staff@example.com", roles = "STAFF")
+    void should_count_low_stock_for_staff() {
+        when(currentUser.getUserId()).thenReturn(userId);
+        when(productService.countLowStock(storeId, userId)).thenReturn(12L);
+
+        given()
+                .when()
+                .get("/api/v1/stores/" + storeId + "/products/internal/low-stock-count")
+                .then()
+                .statusCode(200)
+                .body("data", equalTo(12));
+    }
+
+    @Test
+    @TestSecurity(user = "customer@example.com", roles = "CUSTOMER")
+    void should_not_count_low_stock_for_customer() {
+        given()
+                .when()
+                .get("/api/v1/stores/" + storeId + "/products/internal/low-stock-count")
+                .then()
+                .statusCode(403);
+
+        verifyNoInteractions(productService);
+    }
+
     // Negative
     @ParameterizedTest
     @ValueSource(strings = {

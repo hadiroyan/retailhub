@@ -17,6 +17,7 @@ export const useOrderStore = defineStore("order", () => {
   const totalStoreOrders = ref(0);
 
   const loading = ref(false);
+  // Only for a failed load: it replaces the list. Create, update and delete throw, the form or dialog shows it.
   const error = ref(null);
 
   // =========================================================================
@@ -39,9 +40,6 @@ export const useOrderStore = defineStore("order", () => {
       orders.value.unshift(response.data);
       totalOrders.value++;
       return response.data;
-    } catch (err) {
-      error.value = err.response?.data?.message || "Failed to create order";
-      throw err;
     } finally {
       loading.value = false;
     }
@@ -85,9 +83,6 @@ export const useOrderStore = defineStore("order", () => {
       if (index !== -1) orders.value[index] = response.data;
       if (currentOrder.value?.id === id) currentOrder.value = response.data;
       return response.data;
-    } catch (err) {
-      error.value = err.response?.data?.message || "Failed to cancel order";
-      throw err;
     } finally {
       loading.value = false;
     }
@@ -121,9 +116,6 @@ export const useOrderStore = defineStore("order", () => {
       if (index !== -1) storeOrders.value[index] = response.data;
       if (currentOrder.value?.id === orderId) currentOrder.value = response.data;
       return response.data;
-    } catch (err) {
-      error.value = err.response?.data?.message || "Failed to update order status";
-      throw err;
     } finally {
       loading.value = false;
     }

@@ -22,7 +22,7 @@
             <!-- Store form -->
             <div class="bg-white rounded-xl border border-gray-200 p-6">
                 <h2 class="text-base font-semibold text-gray-900 mb-4">General Info</h2>
-                <StoreForm :initial-data="activeStore" :loading="loading" :server-error="error" :is-edit="true"
+                <StoreForm :initial-data="activeStore" :loading="loading" :server-error="formError" :is-edit="true"
                     @submit="handleUpdate"
                     @cancel="router.push({ name: ROUTE_NAMES.STORE_DASHBOARD, params: { storeId: activeStore.id } })" />
             </div>
@@ -67,12 +67,12 @@
         </div>
 
         <!-- Status modal -->
-        <StatusChangeModal v-model="showStatusModal" :target-status="targetStatus" :loading="statusLoading"
+        <StatusChangeModal v-model="showStatusModal" :target-status="targetStatus" :loading="statusLoading" :error="statusError"
             @confirm="handleStatusChange" />
 
         <!-- Delete modal -->
         <DeleteConfirmModal v-model="showDeleteModal" :title="`Delete ${activeStore?.name}?`"
-            description="This store and all its data will be permanently deleted." :loading="deleteLoading"
+            description="This store and all its data will be permanently deleted." :loading="deleteLoading" :error="deleteError"
             @confirm="handleDelete" />
 
     </DashboardLayout>
@@ -98,9 +98,12 @@ const showStatusModal = ref(false);
 const showDeleteModal = ref(false);
 const targetStatus = ref('');
 const statusLoading = ref(false);
+const statusError = ref(null);
 const deleteLoading = ref(false);
+const deleteError = ref(null);
 const loadingStore = ref(true);
 const loadError = ref(null);
+const formError = ref(null);
 
 onMounted(async () => {
     // After a refresh activeStore only has the name: load all fields, or saving would clear the others
@@ -110,41 +113,50 @@ onMounted(async () => {
 });
 
 const handleUpdate = async (data) => {
+    formError.value = null;
     try {
         const updated = await storeStore.updateStore(activeStore.value.id, data);
         storeStore.setActiveStore(updated);
-    } catch {
-        // Error handled in storeStore
+    } catch (err) {
+        formError.value = err.response?.data?.message || 'Failed to update store';
     }
 };
 
 const openStatusModal = (status) => {
     targetStatus.value = status;
+    statusError.value = null;
     showStatusModal.value = true;
 };
 
 const handleStatusChange = async (status) => {
     statusLoading.value = true;
+    statusError.value = null;
     try {
         const updated = await storeStore.updateStoreStatus(activeStore.value.id, status);
         storeStore.setActiveStore(updated);
         showStatusModal.value = false;
+    } catch (err) {
+        statusError.value = err.response?.data?.message || 'Failed to update status';
     } finally {
         statusLoading.value = false;
     }
 };
 
 const openDeleteModal = () => {
+    deleteError.value = null;
     showDeleteModal.value = true;
 };
 
 const handleDelete = async () => {
     deleteLoading.value = true;
+    deleteError.value = null;
     try {
         await storeStore.deleteStore(activeStore.value.id);
         storeStore.setActiveStore(null);
         showDeleteModal.value = false;
         router.push({ name: ROUTE_NAMES.OWNER_STORES });
+    } catch (err) {
+        deleteError.value = err.response?.data?.message || 'Failed to delete store';
     } finally {
         deleteLoading.value = false;
     }

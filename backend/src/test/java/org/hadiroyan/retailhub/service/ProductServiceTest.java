@@ -427,6 +427,24 @@ class ProductServiceTest {
         verify(productRepository, never()).findByStore(any(), any(), any(), any(), anyInt(), anyInt());
     }
 
+    // count low stock
+    @Test
+    void should_count_low_stock_for_store_member() {
+        mockStoreAccess(Set.of("OWNER", "ADMIN", "MANAGER", "STAFF"), true);
+        when(productRepository.countLowStock(storeId)).thenReturn(12L);
+
+        assertEquals(12, productService.countLowStock(storeId, userId));
+    }
+
+    @Test
+    void should_not_count_low_stock_for_non_member() {
+        mockStoreAccess(Set.of("OWNER", "ADMIN", "MANAGER", "STAFF"), false);
+
+        assertThrows(ForbiddenException.class, () -> productService.countLowStock(storeId, userId));
+
+        verify(productRepository, never()).countLowStock(any());
+    }
+
     // get product detail
     @Test
     void should_get_product_detail_success() {

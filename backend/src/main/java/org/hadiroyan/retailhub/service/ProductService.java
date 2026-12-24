@@ -161,6 +161,13 @@ public class ProductService {
         return new PagedResponse<>(content, page, size, total);
     }
 
+    public long countLowStock(UUID storeId, UUID userId) {
+        findStoreOrThrow(storeId);
+        checkReadPermission(userId, storeId);
+
+        return productRepository.countLowStock(storeId);
+    }
+
     public ProductResponse getProductBySku(UUID storeId, String sku) {
 
         LOG.debugf("action=GET_PRODUCT_BY_SKU_START storeId=%s sku=%s", storeId, sku);

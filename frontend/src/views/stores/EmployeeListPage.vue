@@ -198,7 +198,7 @@
         <!-- Delete modal -->
         <DeleteConfirmModal v-model="showDeleteModal" :title="`Remove ${selectedEmployee?.fullName}?`"
             description="This employee will be removed from the store. Their account will not be deleted."
-            :loading="deleteLoading" @confirm="handleDelete" />
+            :loading="deleteLoading" :error="deleteError" @confirm="handleDelete" />
 
     </DashboardLayout>
 </template>
@@ -299,17 +299,24 @@ const handleEditRole = async () => {
 // Delete
 const showDeleteModal = ref(false);
 const deleteLoading = ref(false);
+const deleteError = ref(null);
 
 const openDelete = (employee) => {
     selectedEmployee.value = employee;
+    deleteError.value = null;
     showDeleteModal.value = true;
 };
 
 const handleDelete = async () => {
     deleteLoading.value = true;
+    deleteError.value = null;
     try {
         await storeStore.removeEmployee(storeId.value, selectedEmployee.value.id);
         showDeleteModal.value = false;
+        // The last employee of this page is gone: show the page before it
+        changePage(employees.value.length ? currentPage.value : Math.max(0, currentPage.value - 1));
+    } catch (err) {
+        deleteError.value = err.response?.data?.message || 'Failed to remove employee';
     } finally {
         deleteLoading.value = false;
     }

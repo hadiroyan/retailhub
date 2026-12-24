@@ -165,7 +165,7 @@
 
         <!-- Delete modal -->
         <DeleteConfirmModal v-model="showDeleteModal" :title="`Delete &quot;${selectedSupplier?.name}&quot;?`"
-            description="This supplier will be permanently deleted." :loading="deleteLoading" @confirm="handleDelete" />
+            description="This supplier will be permanently deleted." :loading="deleteLoading" :error="deleteError" @confirm="handleDelete" />
 
     </DashboardLayout>
 </template>
@@ -285,18 +285,24 @@ const handleSubmit = async () => {
 // Delete
 const showDeleteModal = ref(false);
 const deleteLoading = ref(false);
+const deleteError = ref(null);
 
 const openDelete = (supplier) => {
     selectedSupplier.value = supplier;
+    deleteError.value = null;
     showDeleteModal.value = true;
 };
 
 const handleDelete = async () => {
     deleteLoading.value = true;
+    deleteError.value = null;
     try {
         await supplierStore.deleteSupplier(storeId.value, selectedSupplier.value.id);
         showDeleteModal.value = false;
-        fetchSuppliers();
+        // The last supplier of this page is gone: show the page before it
+        changePage(suppliers.value.length ? currentPage.value : Math.max(0, currentPage.value - 1));
+    } catch (err) {
+        deleteError.value = err.response?.data?.message || 'Failed to delete supplier';
     } finally {
         deleteLoading.value = false;
     }

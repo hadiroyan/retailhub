@@ -25,13 +25,13 @@
                     Resend
                 </button>
             </div>
+        </div>
 
-            <div v-if="errorMsg" class="text-xs text-red-500">
-                <i class="fas fa-times-circle mr-1"></i>{{ errorMsg }}
-            </div>
-            <div v-if="successMsg" class="text-xs text-green-600">
-                <i class="fas fa-check-circle mr-1"></i>{{ successMsg }}
-            </div>
+        <div v-if="errorMsg" class="text-xs text-red-500">
+            <i class="fas fa-times-circle mr-1"></i>{{ errorMsg }}
+        </div>
+        <div v-if="successMsg" class="text-xs text-green-600">
+            <i class="fas fa-check-circle mr-1"></i>{{ successMsg }}
         </div>
     </div>
 </template>

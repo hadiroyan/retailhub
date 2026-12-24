@@ -89,6 +89,10 @@ public class ProductRepository implements PanacheRepositoryBase<Product, UUID> {
         return count("store.id", storeId);
     }
 
+    public long countLowStock(UUID storeId) {
+        return count("store.id = ?1 AND stockQuantity < minStockLevel", storeId);
+    }
+
     private String buildFilterQuery(UUID storeId, String name, UUID categoryId) {
         StringBuilder query = new StringBuilder("store.id = :storeId");
 

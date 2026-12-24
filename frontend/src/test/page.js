@@ -41,23 +41,11 @@ export const ok = (data) => ({ data: { status: 200, data } });
 export const pageOf = (content, totalElements = content.length) => ({ content, totalElements });
 export const rejection = (message, status = 400) => ({ response: { status, data: { message } } });
 
-/**
- * shortcut: the delete and status handlers of the list, dashboard and setting pages have no catch, so a rejected
- * request also reaches Vue's error handler. Pass this as mountPage option only in tests for such a rejection, and
- * remove it once the handlers catch the error.
- */
-export const allowUncaughtRejection = {
-  errorHandler: (error) => {
-    if (!error?.response) throw error;
-  },
-};
-
-export async function mountPage(page, { realLayout = false, errorHandler, ...options } = {}) {
+export async function mountPage(page, { realLayout = false, ...options } = {}) {
   const wrapper = mount(page, {
     ...options,
     global: {
       stubs: { teleport: true, ...(realLayout ? {} : layouts) },
-      ...(errorHandler && { config: { errorHandler } }),
     },
   });
   await flushPromises();
@@ -84,15 +72,3 @@ export async function submit(wrapper) {
 }
 
 export const field = (wrapper, placeholder) => wrapper.find(`[placeholder="${placeholder}"]`);
-
-const setAttribute = Element.prototype.setAttribute;
-
-/**
- * shortcut: StoreDetailPage.vue:87 and CategoryListPage.vue:62 have a stray `"` attribute. Chrome accepts it,
- * happy-dom throws. Remove this function once both templates are fixed.
- */
-export function allowStrayQuote() {
-  vi.spyOn(Element.prototype, "setAttribute").mockImplementation(function (name, value) {
-    if (name !== '"') setAttribute.call(this, name, value);
-  });
-}

@@ -13,6 +13,11 @@
                 <h3 class="text-lg font-semibold text-gray-900 text-center mb-1">{{ title }}</h3>
                 <p class="text-sm text-gray-500 text-center mb-6">{{ description }}</p>
 
+                <p v-if="error" role="alert"
+                    class="p-3 mb-6 bg-red-50 border border-red-200 rounded-lg text-sm text-red-600">
+                    {{ error }}
+                </p>
+
                 <!-- Actions -->
                 <div class="flex gap-3">
                     <button @click="$emit('update:modelValue', false)"
@@ -50,6 +55,10 @@ const props = defineProps({
     loading: {
         type: Boolean,
         default: false,
+    },
+    error: {
+        type: String,
+        default: null,
     },
 });
 

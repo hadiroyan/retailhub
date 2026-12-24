@@ -305,7 +305,7 @@
 
         <!-- Delete modal -->
         <DeleteConfirmModal v-model="showDeleteModal" :title="`Delete &quot;${selectedProduct?.name}&quot;?`"
-            description="This product will be permanently deleted." :loading="deleteLoading" @confirm="handleDelete" />
+            description="This product will be permanently deleted." :loading="deleteLoading" :error="deleteError" @confirm="handleDelete" />
 
     </DashboardLayout>
 </template>
@@ -456,18 +456,23 @@ const handleSubmit = async () => {
 // Delete
 const showDeleteModal = ref(false);
 const deleteLoading = ref(false);
+const deleteError = ref(null);
 
 const openDelete = (product) => {
     selectedProduct.value = product;
+    deleteError.value = null;
     showDeleteModal.value = true;
 };
 
 const handleDelete = async () => {
     deleteLoading.value = true;
+    deleteError.value = null;
     try {
         await storeStore.deleteProduct(storeId.value, selectedProduct.value.id);
         showDeleteModal.value = false;
         fetchWithFilters();
+    } catch (err) {
+        deleteError.value = err.response?.data?.message || 'Failed to delete product';
     } finally {
         deleteLoading.value = false;
     }

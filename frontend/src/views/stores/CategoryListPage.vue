@@ -59,9 +59,9 @@
                             title="Add subcategory">
                             <i class="fas fa-plus text-xs"></i>
                         </button>
-                        <button @click="openEdit(category)""
-                            class=" p-1.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg
-                            transition-colors" title="Edit">
+                        <button @click="openEdit(category)"
+                            class="p-1.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                            title="Edit">
                             <i class="fas fa-pen text-xs"></i>
                         </button>
                         <button @click="openDelete(category)"
@@ -165,7 +165,7 @@
         <!-- Delete modal -->
         <DeleteConfirmModal v-model="showDeleteModal" :title="`Delete &quot;${selectedCategory?.name}&quot;?`"
             description="This category will be deleted. Products in this category will have their category removed."
-            :loading="deleteLoading" @confirm="handleDelete" />
+            :loading="deleteLoading" :error="deleteError" @confirm="handleDelete" />
 
     </DashboardLayout>
 </template>
@@ -260,19 +260,24 @@ const handleSubmit = async () => {
 // Delete
 const showDeleteModal = ref(false);
 const deleteLoading = ref(false);
+const deleteError = ref(null);
 
 const openDelete = (category) => {
     selectedCategory.value = category;
+    deleteError.value = null;
     showDeleteModal.value = true;
 };
 
 const handleDelete = async () => {
     deleteLoading.value = true;
+    deleteError.value = null;
     try {
         await storeStore.deleteCategory(storeId.value, selectedCategory.value.id);
         showDeleteModal.value = false;
         // The last category of this page is gone: show the page before it
         changePage(categories.value.length ? currentPage.value : Math.max(0, currentPage.value - 1));
+    } catch (err) {
+        deleteError.value = err.response?.data?.message || 'Failed to delete category';
     } finally {
         deleteLoading.value = false;
     }

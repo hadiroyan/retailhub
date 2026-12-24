@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises } from "@vue/test-utils";
 import { api, router } from "../../test/mocks";
 import {
-  allowStrayQuote, answerGet, click, field, findButtons, loginAs, mountPage, ok, pageOf, rejection,
+  answerGet, click, field, findButtons, loginAs, mountPage, ok, pageOf, rejection,
   resetPage, textOf,
 } from "../../test/page";
 import { useCartStore } from "../../stores/cartStore";
@@ -87,6 +87,8 @@ describe("CheckoutPage", () => {
     const wrapper = await mountPage(CheckoutPage);
 
     await click(wrapper, "Place Order");
+    expect(wrapper.text()).toContain("Orders placed successfully!");
+    expect(wrapper.text()).not.toContain("Your cart is empty");
     vi.advanceTimersByTime(2000);
 
     const recipient = {
@@ -109,6 +111,7 @@ describe("CheckoutPage", () => {
     vi.advanceTimersByTime(2000);
 
     expect(wrapper.text()).toContain("Insufficient stock");
+    expect(wrapper.text()).not.toContain("Orders placed successfully!");
     expect(useCartStore().totalItems).toBe(1);
     expect(router.push).not.toHaveBeenCalled();
   });
@@ -171,6 +174,16 @@ describe("ExplorePage", () => {
     expect(useCartStore().getQuantity("p1", "s1")).toBe(1);
   });
 
+  it("sorts by price from the first page", async () => {
+    answerGet({ [url]: pageOf([shoes]) });
+    const wrapper = await mountPage(ExplorePage);
+
+    await wrapper.find("select").setValue("asc");
+    await flushPromises();
+
+    expect(api.get.mock.lastCall[1].params).toMatchObject({ page: 0, sortByPrice: "asc" });
+  });
+
   it("opens the next page and stops at the last page", async () => {
     answerGet({ [url]: pageOf([shoes], 40) });
     const wrapper = await mountPage(ExplorePage);
@@ -206,13 +219,13 @@ describe("StoreDetailPage", () => {
 
   beforeEach(() => {
     resetPage("CUSTOMER", { slug: "toko-a" });
-    allowStrayQuote();
   });
 
   it("shows the store, searches its products and adds one to the cart", async () => {
     answerGet({ [storeUrl]: storeA, [productsUrl]: pageOf([{ ...shoes, store: undefined }]) });
     const wrapper = await mountPage(StoreDetailPage);
     expect(wrapper.text()).toContain("Toko A");
+    expect(wrapper.text()).not.toContain("html");
 
     await search(wrapper, "sepatu");
     expect(api.get).toHaveBeenLastCalledWith(productsUrl, { params: { page: 0, size: 20, name: "sepatu" } });
@@ -304,6 +317,7 @@ describe("OrderHistoryPage", () => {
     await click(wrapper, "Delete");
 
     expect(wrapper.text()).toContain("Order cannot be cancelled");
+    expect(wrapper.text()).toContain("ORD-1");
     expect(wrapper.text()).not.toContain("CANCELLED");
   });
 });
