@@ -34,6 +34,7 @@ public class CategoryResponse {
         public UUID id;
         public String name;
         public String slug;
+        public String description;
         public long productCount;
     }
 }

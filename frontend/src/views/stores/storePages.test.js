@@ -24,7 +24,7 @@ const S = "/api/v1/stores/s1";
 const createdAt = "2026-08-17T10:00:00";
 const store = { id: "s1", name: "Toko A", slug: "toko-a", status: "ACTIVE", address: "Jakarta", phone: "0812", email: "a@mail.com" };
 const supplier = { id: "x1", name: "PT Maju", contactPerson: "Sari", phone: "0812", email: null, address: null, notes: null };
-const category = { id: "c1", name: "Sepatu", slug: "sepatu", productCount: 2, children: [{ id: "c2", name: "Sandal", slug: "sandal" }] };
+const category = { id: "c1", name: "Sepatu", slug: "sepatu", productCount: 2, children: [{ id: "c2", name: "Sandal", slug: "sandal", description: "Santai" }] };
 const employee = { id: "u1", fullName: "Rina", email: "rina@mail.com", role: "STAFF" };
 const product = {
   id: "p1", sku: "SHOE", name: "Boots", price: 10000, stockQuantity: 5, minStockLevel: 2, status: "ACTIVE",
@@ -214,7 +214,7 @@ describe("CategoryListPage form", () => {
     expect(api.post).toHaveBeenCalledExactlyOnceWith(urls.categories, { name: "Kets", description: "", parentId: "c1" });
   });
 
-  it("keeps the parent when a subcategory is edited", async () => {
+  it("keeps the parent and the description when a subcategory is renamed", async () => {
     api.put.mockResolvedValue(ok(category));
     const wrapper = await mountPage(CategoryListPage);
 
@@ -224,7 +224,7 @@ describe("CategoryListPage form", () => {
 
     expect(api.put).toHaveBeenCalledExactlyOnceWith(`${S}/categories/c2`, {
       name: "Sandal Pria",
-      description: "",
+      description: "Santai",
       parentId: "c1",
     });
   });
@@ -249,6 +249,28 @@ describe("CategoryListPage form", () => {
 
     expect(wrapper.text()).toContain("Category already exists");
     expect(field(wrapper, name).exists()).toBe(true);
+  });
+});
+
+describe("CategoryListPage delete on the second page", () => {
+  const deleteFrom = async (children) => {
+    answerGet(answers({ [urls.categories]: pageOf([{ ...category, children }], 11) }));
+    api.delete.mockResolvedValue(ok(null));
+    const wrapper = await mountPage(CategoryListPage);
+    await wrapper.findAll("button").at(-1).trigger("click");
+    await flushPromises();
+
+    await click(wrapper, "Delete");
+    await click(wrapper, "Delete");
+    return api.get.mock.lastCall[1].params.page;
+  };
+
+  it("goes back a page when its last category is deleted", async () => {
+    expect(await deleteFrom([])).toBe(0);
+  });
+
+  it("stays on the page when only a subcategory is deleted", async () => {
+    expect(await deleteFrom(category.children)).toBe(1);
   });
 });
 

@@ -50,6 +50,7 @@ public class CategoryMapper {
                         childInfo.id = child.id;
                         childInfo.name = child.name;
                         childInfo.slug = child.slug;
+                        childInfo.description = child.description;
                         childInfo.productCount = productCounts.getOrDefault(child.id, 0L);
                         return childInfo;
                     })

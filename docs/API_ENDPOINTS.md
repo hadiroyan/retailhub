@@ -43,7 +43,7 @@ List endpoints accept `page` (from 0) and `size` (1 to 100). Values out of range
 | Method | Endpoint                                     | Description                             |
 | ------ | -------------------------------------------- | --------------------------------------- |
 | POST   | `/api/v1/stores/{storeId}/categories`        | Create category (OWNER, ADMIN, MANAGER) |
-| GET    | `/api/v1/stores/{storeId}/categories`        | List category (Public)                  |
+| GET    | `/api/v1/stores/{storeId}/categories`        | List root categories with their subcategories, page and total count the roots (Public) |
 | GET    | `/api/v1/stores/{storeId}/categories/{slug}` | Category detail by slug (Public)        |
 | PUT    | `/api/v1/stores/{storeId}/categories/{id}`   | Update category (OWNER, ADMIN, MANAGER) |
 | DELETE | `/api/v1/stores/{storeId}/categories/{id}`   | Delete category (OWNER, ADMIN, MANAGER) |

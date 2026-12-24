@@ -271,7 +271,8 @@ const handleDelete = async () => {
     try {
         await storeStore.deleteCategory(storeId.value, selectedCategory.value.id);
         showDeleteModal.value = false;
-        storeStore.fetchCategories(storeId.value, currentPage.value, pageSize.value);
+        // The last category of this page is gone: show the page before it
+        changePage(categories.value.length ? currentPage.value : Math.max(0, currentPage.value - 1));
     } finally {
         deleteLoading.value = false;
     }
