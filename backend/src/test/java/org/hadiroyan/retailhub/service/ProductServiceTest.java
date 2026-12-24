@@ -8,10 +8,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import java.math.BigDecimal;
+import java.sql.SQLException;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -30,12 +32,14 @@ import org.hadiroyan.retailhub.repository.CategoryRepository;
 import org.hadiroyan.retailhub.repository.ProductRepository;
 import org.hadiroyan.retailhub.repository.StoreRepository;
 import org.hadiroyan.retailhub.repository.UserRoleRepository;
+import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
+import org.hadiroyan.retailhub.exception.ConflictException;
 import org.hadiroyan.retailhub.exception.ForbiddenException;
 import org.hadiroyan.retailhub.exception.NotFoundException;
 
@@ -146,10 +150,10 @@ class ProductServiceTest {
         when(storeRepository.findByIdOptional(storeId))
                 .thenReturn(Optional.of(store));
 
-        when(productRepository.findByStore(storeId, null, null, null, 0, 10))
+        when(productRepository.findPublicByStore(storeId, null, null, null, 0, 10))
                 .thenReturn(List.of(product));
 
-        when(productRepository.countByStore(storeId, null, null))
+        when(productRepository.countPublicByStore(storeId, null, null))
                 .thenReturn(1L);
 
         when(productMapper.toResponse(product))
@@ -171,7 +175,7 @@ class ProductServiceTest {
         when(storeRepository.findByIdOptional(storeId))
                 .thenReturn(Optional.of(store));
 
-        when(productRepository.findByStoreAndSku(storeId, "SKU-001"))
+        when(productRepository.findPublicByStoreAndSku(storeId, "SKU-001"))
                 .thenReturn(Optional.of(product));
 
         when(productMapper.toResponse(product))
@@ -260,7 +264,7 @@ class ProductServiceTest {
     @Test
     void should_throw_not_found_when_sku_does_not_exist() {
         when(storeRepository.findByIdOptional(storeId)).thenReturn(Optional.of(store));
-        when(productRepository.findByStoreAndSku(storeId, "UNKNOWN")).thenReturn(Optional.empty());
+        when(productRepository.findPublicByStoreAndSku(storeId, "UNKNOWN")).thenReturn(Optional.empty());
 
         assertThrows(NotFoundException.class,
                 () -> productService.getProductBySku(storeId, "UNKNOWN"));
@@ -303,6 +307,17 @@ class ProductServiceTest {
                 () -> productService.deleteProduct(storeId, productId, userId));
 
         verify(productRepository, never()).delete(any(Product.class));
+    }
+
+    @Test
+    void should_not_delete_product_that_is_used_in_an_order() {
+        mockStoreAccess(Set.of("OWNER", "ADMIN", "MANAGER"), true);
+        when(productRepository.findByIdOptional(productId)).thenReturn(Optional.of(product));
+        doThrow(new ConstraintViolationException("in use", new SQLException(), "fk_product"))
+                .when(productRepository).flush();
+
+        assertThrows(ConflictException.class,
+                () -> productService.deleteProduct(storeId, productId, userId));
     }
 
     @Test

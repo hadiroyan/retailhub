@@ -10,6 +10,7 @@ import org.hadiroyan.retailhub.dto.response.PagedResponse;
 import org.hadiroyan.retailhub.dto.response.ProductDetailResponse;
 import org.hadiroyan.retailhub.dto.response.ProductResponse;
 import org.hadiroyan.retailhub.exception.BadRequestException;
+import org.hadiroyan.retailhub.exception.ConflictException;
 import org.hadiroyan.retailhub.exception.ForbiddenException;
 import org.hadiroyan.retailhub.exception.NotFoundException;
 import org.hadiroyan.retailhub.mapper.ProductMapper;
@@ -20,6 +21,7 @@ import org.hadiroyan.retailhub.repository.CategoryRepository;
 import org.hadiroyan.retailhub.repository.ProductRepository;
 import org.hadiroyan.retailhub.repository.StoreRepository;
 import org.hadiroyan.retailhub.repository.UserRoleRepository;
+import org.hibernate.exception.ConstraintViolationException;
 import org.jboss.logging.Logger;
 
 import jakarta.enterprise.context.ApplicationScoped;
@@ -98,9 +100,9 @@ public class ProductService {
 
         findStoreOrThrow(storeId);
 
-        List<Product> products = productRepository.findByStore(
+        List<Product> products = productRepository.findPublicByStore(
                 storeId, name, categoryId, sortByPrice, page, size);
-        long total = productRepository.countByStore(storeId, name, categoryId);
+        long total = productRepository.countPublicByStore(storeId, name, categoryId);
 
         List<ProductResponse> content = products.stream()
                 .map(productMapper::toResponse)
@@ -164,7 +166,7 @@ public class ProductService {
 
         findStoreOrThrow(storeId);
 
-        Product product = productRepository.findByStoreAndSku(storeId, sku)
+        Product product = productRepository.findPublicByStoreAndSku(storeId, sku)
                 .orElseThrow(() -> new NotFoundException("Product not found"));
 
         LOG.infof("action=GET_PRODUCT_BY_SKU_SUCCESS storeId=%s sku=%s productId=%s",
@@ -241,6 +243,14 @@ public class ProductService {
         validateSameStoreProduct(product, storeId);
 
         productRepository.delete(product);
+        try {
+            productRepository.flush();
+        } catch (ConstraintViolationException e) {
+            LOG.warnf("action=DELETE_PRODUCT_IN_USE userId=%s storeId=%s productId=%s",
+                    userId, storeId, productId);
+            throw new ConflictException(
+                    "Product is used in an order and cannot be deleted. Set it to DRAFT to hide it.");
+        }
 
         LOG.infof("action=DELETE_PRODUCT_SUCCESS userId=%s storeId=%s productId=%s sku=%s",
                 userId, storeId, productId, product.sku);

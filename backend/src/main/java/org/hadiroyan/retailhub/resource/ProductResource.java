@@ -44,7 +44,7 @@ public class ProductResource {
 
     @POST
     @RolesAllowed({ "OWNER", "ADMIN", "MANAGER" })
-    public Response createProduct(@PathParam("storeId") UUID storeId, CreateProductRequest request) {
+    public Response createProduct(@PathParam("storeId") UUID storeId, @Valid CreateProductRequest request) {
 
         UUID userId = currentUser.getUserId();
         LOG.debugf("action=CREATE_PRODUCT_REQUEST userId=%s storeId=%s sku=%s name=%s",
