@@ -11,6 +11,7 @@ import org.hadiroyan.retailhub.dto.response.ApiResponse;
 import org.hadiroyan.retailhub.dto.response.AuthResponse;
 import org.hadiroyan.retailhub.dto.response.UserResponse;
 import org.hadiroyan.retailhub.service.AuthService;
+import org.hadiroyan.retailhub.service.TokenRevocationService;
 import org.hadiroyan.retailhub.utils.CookieUtil;
 import org.hadiroyan.retailhub.utils.CurrentUserUtil;
 import org.jboss.logging.Logger;
@@ -37,6 +38,9 @@ public class AuthResource {
 
     @Inject
     AuthService authService;
+
+    @Inject
+    TokenRevocationService tokenRevocationService;
 
     @Inject
     CookieUtil cookieUtil;
@@ -184,6 +188,10 @@ public class AuthResource {
     @PermitAll
     public Response logout() {
         LOG.debug("action=LOGOUT_REQUEST");
+
+        if (!currentUser.isAnonymous()) {
+            tokenRevocationService.revoke(jwt);
+        }
 
         var logoutCookie = cookieUtil.createLogoutCookie();
 

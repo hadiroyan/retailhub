@@ -13,12 +13,12 @@ List endpoints accept `page` (from 0) and `size` (1 to 100). Values out of range
 
 | Method | Endpoint                      | Description                      |
 | ------ | ----------------------------- | -------------------------------- |
-| POST   | `/api/auth/login`             | User login                       |
+| POST   | `/api/auth/login`             | User login. 401 for 15 minutes after 10 failed attempts |
 | POST   | `/api/auth/register-customer` | Register new customer            |
 | POST   | `/api/auth/register-owner`    | Register new store owner         |
 | GET    | `/api/auth/me`                | Get currently authenticated user |
-| POST   | `/api/auth/change-password`   | Change password (authenticated)  |
-| POST   | `/api/auth/logout`            | Logout current user              |
+| POST   | `/api/auth/change-password`   | Change password (authenticated), ends every session of the user |
+| POST   | `/api/auth/logout`            | Logout, the token is no longer accepted |
 | PUT    | `/api/auth/me`                | Update current user profile      |
 | POST   | `/api/auth/verify-email`      | Verify email with OTP            |
 | POST   | `/api/auth/resend-otp`        | Resend email verification OTP    |

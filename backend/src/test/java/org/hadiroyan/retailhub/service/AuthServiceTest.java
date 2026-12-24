@@ -24,6 +24,7 @@ import org.hadiroyan.retailhub.dto.response.ApiResponse;
 import org.hadiroyan.retailhub.dto.response.AuthResponse;
 import org.hadiroyan.retailhub.dto.response.UserResponse;
 import org.hadiroyan.retailhub.exception.AccountDisabledException;
+import org.hadiroyan.retailhub.exception.AccountLockedException;
 import org.hadiroyan.retailhub.exception.BadRequestException;
 import org.hadiroyan.retailhub.exception.EmailAlreadyExistsException;
 import org.hadiroyan.retailhub.exception.InvalidEmailFormatException;
@@ -116,6 +117,55 @@ public class AuthServiceTest {
         request.password = TEST_PASSWORD;
 
         assertThrows(AccountDisabledException.class, () -> authService.login(request));
+
+        otpRateLimiter.resetLoginAttempts(DISABLED_USER_EMAIL);
+    }
+
+    @Test
+    void should_lock_only_the_guessed_account_after_ten_failed_logins() {
+        failLogin(OWNER_EMAIL, 10);
+
+        assertThrows(AccountLockedException.class, () -> authService.login(loginRequest(OWNER_EMAIL, TEST_PASSWORD)));
+        assertNotNull(authService.login(loginRequest(CUSTOMER_EMAIL, TEST_PASSWORD)).data.token);
+
+        otpRateLimiter.resetLoginAttempts(OWNER_EMAIL);
+        assertNotNull(authService.login(loginRequest(OWNER_EMAIL, TEST_PASSWORD)).data.token);
+    }
+
+    @Test
+    void should_start_counting_again_after_a_successful_login() {
+        failLogin(OWNER_EMAIL, 9);
+        authService.login(loginRequest(OWNER_EMAIL, TEST_PASSWORD));
+        failLogin(OWNER_EMAIL, 9);
+
+        assertNotNull(authService.login(loginRequest(OWNER_EMAIL, TEST_PASSWORD)).data.token);
+    }
+
+    @Test
+    void should_lock_an_unknown_email_too_but_not_after_it_registers() {
+        String email = "lockedbefore@test.com";
+        failLogin(email, 10);
+        assertThrows(AccountLockedException.class, () -> authService.login(loginRequest(email, TEST_PASSWORD)));
+
+        registerTestCustomer(email);
+
+        assertNotNull(authService.login(loginRequest(email, TEST_PASSWORD)).data.token);
+        cleanupUser(email);
+    }
+
+    private void failLogin(String email, int times) {
+        for (int i = 0; i < times; i++) {
+            UnauthorizedException error = assertThrows(UnauthorizedException.class,
+                    () -> authService.login(loginRequest(email, "wrongPassword")));
+            assertEquals("Invalid email or password", error.getMessage());
+        }
+    }
+
+    private LoginRequest loginRequest(String email, String password) {
+        LoginRequest request = new LoginRequest();
+        request.email = email;
+        request.password = password;
+        return request;
     }
 
     @Test
@@ -581,6 +631,16 @@ public class AuthServiceTest {
     void should_fail_change_password_when_new_password_is_the_same() {
         assertThrows(BadRequestException.class, () -> authService.changePassword(OWNER_EMAIL,
                 changePasswordRequest(TEST_PASSWORD, TEST_PASSWORD, TEST_PASSWORD)));
+
+        assertPassword(OWNER_EMAIL, TEST_PASSWORD);
+    }
+
+    @Test
+    void should_fail_change_password_when_new_password_is_longer_than_bcrypt_reads() {
+        String tooLong = "a".repeat(73);
+
+        assertThrows(ValidationException.class, () -> authService.changePassword(OWNER_EMAIL,
+                changePasswordRequest(TEST_PASSWORD, tooLong, tooLong)));
 
         assertPassword(OWNER_EMAIL, TEST_PASSWORD);
     }

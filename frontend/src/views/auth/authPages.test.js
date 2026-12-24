@@ -113,6 +113,7 @@ describe.each([
     [["", ...valid.slice(1)], "Full name is required"],
     [["Budi", "wrong", "password123", "password123"], "Please enter a valid email"],
     [["Budi", "budi@mail.com", "1234567", "1234567"], "Password must be at least 8 characters"],
+    [["Budi", "budi@mail.com", "a".repeat(73), "a".repeat(73)], "Password must be at most 72 characters"],
     [["Budi", "budi@mail.com", "password123", "password124"], "Passwords do not match"],
   ])("does not send %j", async (values, message) => {
     const wrapper = await mountPage(page);

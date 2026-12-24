@@ -11,7 +11,7 @@ services:
       POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
       POSTGRES_DB: ${DB_NAME:-retailhub_db}
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432" # only this computer: Docker ports bypass the firewall
     volumes:
       - retailhub_pgdata:/var/lib/postgresql 
     healthcheck:
@@ -25,7 +25,7 @@ services:
     container_name: retailhub-redis
     restart: unless-stopped
     ports:
-      - "6380:6379"
+      - "127.0.0.1:6380:6379"
     volumes:
       - retailhub_redisdata:/data
     healthcheck:

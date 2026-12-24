@@ -37,6 +37,8 @@ This document describes the current development status of RetailHub.
 - JWT signed using RSA-256
 - HttpOnly cookies (XSS protection)
 - SameSite=Strict (basic CSRF protection)
+- Login locked for 15 minutes after 10 failed attempts per email
+- Logout and password change revoke the JWT (kept in Redis until it expires)
 
 ### 5. Store Management
 
