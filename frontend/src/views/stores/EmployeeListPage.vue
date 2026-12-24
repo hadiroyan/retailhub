@@ -68,7 +68,7 @@
                             </span>
                         </td>
                         <td v-if="canWrite" class="px-4 py-3">
-                            <div class="flex items-center gap-1">
+                            <div v-if="canManage(employee)" class="flex items-center gap-1">
                                 <button @click="openEditRole(employee)"
                                     class="p-1.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
                                     title="Edit role">
@@ -228,6 +228,9 @@ const currentPage = ref(0);
 const canWrite = computed(() =>
     [ROLES.OWNER, ROLES.ADMIN].includes(userRole.value)
 );
+
+// Only the OWNER may change or remove an ADMIN
+const canManage = (employee) => userRole.value === ROLES.OWNER || employee.role !== ROLES.ADMIN;
 
 // Assignable roles — ADMIN cannot assign ADMIN
 const assignableRoles = computed(() => {

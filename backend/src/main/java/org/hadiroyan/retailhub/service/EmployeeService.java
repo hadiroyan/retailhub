@@ -165,6 +165,7 @@ public class EmployeeService {
                     storeId);
             return new NotFoundException("Employee not found in this store");
         });
+        checkCanManage(requesterId, storeId, userRole);
         userRole.role = role;
 
         LOG.infof("action=UPDATE_EMPLOYEE_ROLE_SUCCESS userId=%s storeId=%s targetUserId=%s role=%s",
@@ -196,6 +197,7 @@ public class EmployeeService {
             return new NotFoundException("Employee not found in this store");
         });
 
+        checkCanManage(requesterId, storeId, userRole);
         userRoleRepository.delete(userRole);
         LOG.infof("action=DELETE_EMPLOYEE_SUCCESS userId=%s storeId=%s targetUserId=%s",
                 requesterId, storeId, targetUserId);
@@ -238,6 +240,15 @@ public class EmployeeService {
             LOG.warnf("action=EMPLOYEE_WRITE_DENIED userId=%s storeId=%s",
                     userId, storeId);
             throw new ForbiddenException("No permission");
+        }
+    }
+
+    // Otherwise an ADMIN could remove every other ADMIN the OWNER appointed
+    private void checkCanManage(UUID requesterId, UUID storeId, UserRole target) {
+        if ("ADMIN".equals(target.role.name)
+                && !userRoleRepository.userHasRoleInStore(requesterId, "OWNER", storeId)) {
+            LOG.warnf("action=EMPLOYEE_ADMIN_CHANGE_DENIED userId=%s storeId=%s", requesterId, storeId);
+            throw new ForbiddenException("Only the OWNER can change or remove an ADMIN");
         }
     }
 

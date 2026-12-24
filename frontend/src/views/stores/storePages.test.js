@@ -331,6 +331,18 @@ describe("EmployeeListPage form", () => {
     expect(api.post).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["OWNER", 2],
+    ["ADMIN", 1],
+  ])("%s can manage %i of a staff member and an admin", async (role, count) => {
+    start(role);
+    answerGet(answers({ [urls.employees]: pageOf([employee, { ...employee, id: "u2", role: "ADMIN" }]) }));
+    const wrapper = await mountPage(EmployeeListPage);
+
+    expect(findButtons(wrapper, "Edit role")).toHaveLength(count);
+    expect(findButtons(wrapper, "Remove employee")).toHaveLength(count);
+  });
+
   it("does not let an admin choose the admin role", async () => {
     start("ADMIN");
     const wrapper = await mountPage(EmployeeListPage);
