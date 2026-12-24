@@ -15,6 +15,8 @@ import jakarta.annotation.security.PermitAll;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.DefaultValue;
@@ -63,8 +65,8 @@ public class CategoryResource {
     @PermitAll
     public Response listCategories(
             @PathParam("storeId") UUID storeId,
-            @QueryParam("page") @DefaultValue("0") int page,
-            @QueryParam("size") @DefaultValue("10") int size) {
+            @QueryParam("page") @DefaultValue("0") @Min(0) @Max(1_000_000) int page,
+            @QueryParam("size") @DefaultValue("10") @Min(1) @Max(100) int size) {
 
         LOG.debugf("action=LIST_CATEGORIES_REQUEST storeId=%s page=%d size=%d",
                 storeId, page, size);

@@ -13,6 +13,8 @@ import org.jboss.logging.Logger;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.DefaultValue;
@@ -56,8 +58,8 @@ public class OrderResource {
 
     @GET
     public Response listOrders(
-            @QueryParam("page") @DefaultValue("0") int page,
-            @QueryParam("size") @DefaultValue("10") int size) {
+            @QueryParam("page") @DefaultValue("0") @Min(0) @Max(1_000_000) int page,
+            @QueryParam("size") @DefaultValue("10") @Min(1) @Max(100) int size) {
 
         UUID customerId = currentUser.getUserId();
         LOG.debugf("action=LIST_ORDERS_REQUEST customerId=%s page=%d size=%d",

@@ -13,6 +13,8 @@ import org.jboss.logging.Logger;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.DefaultValue;
 import jakarta.ws.rs.GET;
@@ -42,8 +44,8 @@ public class StoreOrderResource {
     public Response listOrders(
             @PathParam("storeId") UUID storeId,
             @QueryParam("status") String status,
-            @QueryParam("page") @DefaultValue("0") int page,
-            @QueryParam("size") @DefaultValue("10") int size) {
+            @QueryParam("page") @DefaultValue("0") @Min(0) @Max(1_000_000) int page,
+            @QueryParam("size") @DefaultValue("10") @Min(1) @Max(100) int size) {
 
         UUID requesterId = currentUser.getUserId();
         LOG.debugf("action=LIST_STORE_ORDERS_REQUEST requesterId=%s storeId=%s status=%s",

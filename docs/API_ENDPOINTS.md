@@ -5,6 +5,8 @@ This document lists the available REST API endpoints in RetailHub.
 Base URL:
 [http://localhost:8080](http://localhost:8080)
 
+List endpoints accept `page` (from 0) and `size` (1 to 100). Values out of range return 400.
+
 ---
 
 ## Authentication
