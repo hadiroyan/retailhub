@@ -68,7 +68,6 @@ List endpoints accept `page` (from 0) and `size` (1 to 100). Values out of range
 | ------ | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | POST   | `/api/v1/stores/{storeId}/products/{id}/images/{filename}` | Upload product image, max 5 per product, JPEG/PNG/WEBP, max 5MB (OWNER, ADMIN, MANAGER, STAFF) |
 | DELETE | `/api/v1/stores/{storeId}/products/{id}/images/{filename}` | Delete product image (OWNER, ADMIN, MANAGER, STAFF)                                            |
-| GET    | `/api/v1/files/products/{storeId}/{filename}`              | Serve product image file (Public)                                                              |
 
 ---
 
