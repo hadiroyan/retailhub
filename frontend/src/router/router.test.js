@@ -62,8 +62,26 @@ describe("router guard", () => {
     [{ roles: ["CUSTOMER"] }, "/dashboard/customer"],
     [{ roles: ["SUPER_ADMIN"] }, "/dashboard/admin"],
     [{ roles: ["STAFF"], assignedStore: { id: "s1" } }, "/dashboard/store/s1"],
-  ])("sends the logged in user %o from login to %s", async (user, dashboard) => {
+  ])("sends the logged in user %o from login and /dashboard to %s", async (user, dashboard) => {
     expect((await open("/login", user)).path).toBe(dashboard);
+
+    await open("/404");
+    resetPage();
+    expect((await open("/dashboard", user)).path).toBe(dashboard);
+  });
+
+  it.each([[{ roles: ["STAFF"], assignedStore: null }], [{ roles: [] }]])(
+    "shows the forbidden page to the logged in user %o without a dashboard",
+    async (user) => {
+      expect((await open("/login", user)).name).toBe("forbidden");
+    },
+  );
+
+  it("sends a guest from /dashboard to login", async () => {
+    const current = await open("/dashboard");
+
+    expect(current.name).toBe("login");
+    expect(current.query.redirect).toBe("/dashboard");
   });
 
   it("shows the not found page for an unknown address", async () => {
