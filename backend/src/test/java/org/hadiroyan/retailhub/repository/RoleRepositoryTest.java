@@ -1,5 +1,6 @@
 package org.hadiroyan.retailhub.repository;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -11,6 +12,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
+import org.junit.jupiter.api.Test;
 
 @QuarkusTest
 public class RoleRepositoryTest {
@@ -130,5 +132,16 @@ public class RoleRepositoryTest {
                 roleName + " should have at least one privilege");
 
         assertTrue(role.privileges.size() >= 1);
+    }
+
+    @Test
+    void should_find_role_by_name() {
+        assertEquals("OWNER", roleRepository.findByName("OWNER").orElseThrow().name);
+    }
+
+    @Test
+    void should_not_find_unknown_role() {
+        assertTrue(roleRepository.findByName("UNKNOWN").isEmpty());
+        assertTrue(roleRepository.findByNameWithPrivileges("UNKNOWN").isEmpty());
     }
 }

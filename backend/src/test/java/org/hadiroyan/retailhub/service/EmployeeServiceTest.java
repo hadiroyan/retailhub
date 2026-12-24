@@ -8,6 +8,8 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.never;
 
 import java.util.HashSet;
 import java.util.List;
@@ -34,6 +36,7 @@ import org.junit.jupiter.api.Test;
 import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
+import org.hadiroyan.retailhub.exception.NotFoundException;
 
 @QuarkusTest
 public class EmployeeServiceTest {
@@ -130,6 +133,8 @@ public class EmployeeServiceTest {
 
         assertThrows(EmailAlreadyExistsException.class,
                 () -> employeeService.createEmployee(request, userId, storeId, Set.of("OWNER")));
+
+        verify(userRepository, never()).persist(any(User.class));
     }
 
     @Test
@@ -154,6 +159,8 @@ public class EmployeeServiceTest {
 
         assertThrows(ForbiddenException.class,
                 () -> employeeService.createEmployee(request, userId, storeId, Set.of("STAFF")));
+
+        verify(userRepository, never()).persist(any(User.class));
     }
 
     @Test
@@ -284,5 +291,56 @@ public class EmployeeServiceTest {
             employeeService.updateEmployeeRole(
                     requesterId, storeId, targetUserId, request);
         });
+
+        verify(userRoleRepository, never()).findEmployeeRoleInStore(any(), any());
+    }
+
+    @Test
+    void should_not_list_employees_when_user_has_no_role_in_store() {
+        UUID userId = UUID.randomUUID();
+        UUID storeId = UUID.randomUUID();
+
+        when(storeRepository.findByIdOptional(storeId)).thenReturn(Optional.of(new Store()));
+        when(userRoleRepository.userHasAnyRoleInStore(userId, Set.of("OWNER", "ADMIN", "MANAGER"), storeId))
+                .thenReturn(false);
+
+        assertThrows(ForbiddenException.class,
+                () -> employeeService.listEmployees(userId, storeId, 0, 10));
+
+        verify(userRepository, never()).findEmployeesByStore(any(), anyInt(), anyInt());
+    }
+
+    @Test
+    void should_not_delete_owner_from_store() {
+        UUID requesterId = UUID.randomUUID();
+        UUID storeId = UUID.randomUUID();
+        UUID targetUserId = UUID.randomUUID();
+
+        when(storeRepository.findByIdOptional(storeId)).thenReturn(Optional.of(new Store()));
+        when(userRoleRepository.userHasAnyRoleInStore(requesterId, Set.of("OWNER", "ADMIN"), storeId))
+                .thenReturn(true);
+        when(userRoleRepository.userHasRoleInStore(targetUserId, "OWNER", storeId)).thenReturn(true);
+
+        assertThrows(ForbiddenException.class,
+                () -> employeeService.deleteEmployee(requesterId, targetUserId, storeId));
+
+        verify(userRoleRepository, never()).delete(any(UserRole.class));
+    }
+
+    @Test
+    void should_not_delete_employee_of_another_store() {
+        UUID requesterId = UUID.randomUUID();
+        UUID storeId = UUID.randomUUID();
+        UUID targetUserId = UUID.randomUUID();
+
+        when(storeRepository.findByIdOptional(storeId)).thenReturn(Optional.of(new Store()));
+        when(userRoleRepository.userHasAnyRoleInStore(requesterId, Set.of("OWNER", "ADMIN"), storeId))
+                .thenReturn(true);
+        when(userRoleRepository.findEmployeeRoleInStore(targetUserId, storeId)).thenReturn(Optional.empty());
+
+        assertThrows(NotFoundException.class,
+                () -> employeeService.deleteEmployee(requesterId, targetUserId, storeId));
+
+        verify(userRoleRepository, never()).delete(any(UserRole.class));
     }
 }

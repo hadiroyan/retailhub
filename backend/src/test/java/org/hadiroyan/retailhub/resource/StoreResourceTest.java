@@ -14,6 +14,10 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.hadiroyan.retailhub.exception.ForbiddenException;
+import org.hadiroyan.retailhub.exception.NotFoundException;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.*;
@@ -113,5 +117,141 @@ class StoreResourceTest {
                 .put("/api/v1/stores/" + storeId)
                 .then()
                 .statusCode(403);
+    }
+
+    // Get store by slug
+    @Test
+    void should_get_store_by_slug_for_anonymous_user() {
+        StoreResponse response = new StoreResponse();
+        response.slug = "toko-maju";
+
+        when(currentUser.getUserIdOptional()).thenReturn(Optional.empty());
+        when(currentUser.getRoles()).thenReturn(Set.of());
+        when(storeService.getStoreBySlug("toko-maju", null, Set.of())).thenReturn(response);
+
+        given()
+                .when()
+                .get("/api/v1/stores/toko-maju")
+                .then()
+                .statusCode(200)
+                .body("data.slug", equalTo("toko-maju"));
+    }
+
+    @Test
+    void should_return_404_when_store_slug_not_found() {
+        when(currentUser.getUserIdOptional()).thenReturn(Optional.empty());
+        when(currentUser.getRoles()).thenReturn(Set.of());
+        when(storeService.getStoreBySlug("unknown", null, Set.of()))
+                .thenThrow(new NotFoundException("Store not found"));
+
+        given()
+                .when()
+                .get("/api/v1/stores/unknown")
+                .then()
+                .statusCode(404)
+                .body("message", equalTo("Store not found"));
+    }
+
+    @Test
+    void should_reject_malformed_page_when_listing_stores() {
+        given()
+                .queryParam("page", "abc")
+                .when()
+                .get("/api/v1/stores")
+                .then()
+                .statusCode(404);
+
+        verifyNoInteractions(storeService);
+    }
+
+    // Delete store
+    @Test
+    @TestSecurity(user = "owner@example.com", roles = "OWNER")
+    void should_delete_store_success() {
+        when(currentUser.getUserId()).thenReturn(userId);
+        when(currentUser.getRoles()).thenReturn(Set.of("OWNER"));
+
+        given()
+                .when()
+                .delete("/api/v1/stores/" + storeId)
+                .then()
+                .statusCode(200);
+
+        verify(storeService).deleteStore(storeId, userId, Set.of("OWNER"));
+    }
+
+    // Update store status
+    @Test
+    @TestSecurity(user = "superadmin@example.com", roles = "SUPER_ADMIN")
+    void should_update_store_status_success() {
+        StoreResponse response = new StoreResponse();
+        response.status = "SUSPEND";
+
+        when(currentUser.getUserId()).thenReturn(userId);
+        when(currentUser.getRoles()).thenReturn(Set.of("SUPER_ADMIN"));
+        when(storeService.updateStatus(eq(storeId), eq(userId), eq(Set.of("SUPER_ADMIN")), any()))
+                .thenReturn(response);
+
+        given()
+                .contentType(ContentType.JSON)
+                .body("{ \"status\": \"SUSPEND\" }")
+                .when()
+                .patch("/api/v1/stores/" + storeId + "/status")
+                .then()
+                .statusCode(200)
+                .body("data.status", equalTo("SUSPEND"));
+    }
+
+    @Test
+    @TestSecurity(user = "owner@example.com", roles = "OWNER")
+    void should_return_403_when_owner_suspends_store() {
+        when(currentUser.getUserId()).thenReturn(userId);
+        when(currentUser.getRoles()).thenReturn(Set.of("OWNER"));
+        when(storeService.updateStatus(any(), any(), any(), any()))
+                .thenThrow(new ForbiddenException("Only SUPER_ADMIN can suspend a store"));
+
+        given()
+                .contentType(ContentType.JSON)
+                .body("{ \"status\": \"SUSPEND\" }")
+                .when()
+                .patch("/api/v1/stores/" + storeId + "/status")
+                .then()
+                .statusCode(403);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "POST, '', '{ \"name\": \"\" }'",
+            "PUT, /aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa, '{ \"name\": \"Toko\", \"email\": \"not-an-email\" }'",
+            "PATCH, /aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/status, '{ \"status\": \"UNKNOWN\" }'" })
+    @TestSecurity(user = "owner@example.com", roles = "OWNER")
+    void should_return_400_when_store_data_is_invalid(String method, String path, String body) {
+        given()
+                .contentType(ContentType.JSON)
+                .body(body)
+                .when()
+                .request(method, "/api/v1/stores" + path)
+                .then()
+                .statusCode(400);
+
+        verifyNoInteractions(storeService);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "POST, ''",
+            "DELETE, /aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+            "PATCH, /aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/status" })
+    @TestSecurity(user = "admin@example.com", roles = "ADMIN")
+    void should_return_403_when_admin_manages_store(String method, String path) {
+        given()
+                .contentType(ContentType.JSON)
+                .body("{ \"name\": \"Toko Maju\", \"status\": \"CLOSED\" }")
+                .when()
+                .request(method, "/api/v1/stores" + path)
+                .then()
+                .statusCode(403);
+
+        verifyNoInteractions(storeService);
     }
 }

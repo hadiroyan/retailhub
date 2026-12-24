@@ -15,6 +15,8 @@ import org.junit.jupiter.api.Test;
 import io.quarkus.test.TestTransaction;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
+import java.util.Map;
+import org.hadiroyan.retailhub.util.TestData;
 
 @QuarkusTest
 public class CategoryRepositoryTest {
@@ -227,4 +229,64 @@ public class CategoryRepositoryTest {
         return category;
     }
 
+    @Test
+    @TestTransaction
+    void should_count_only_products_in_category() {
+        Store store = createStore();
+        Category category = createCategory(store, "Elektronik", "elektronik", null);
+        TestData.product(store, category, "iPhone 15", 15000, "ACTIVE");
+        TestData.product(store, null, "Uncategorized", 500, "ACTIVE");
+
+        assertEquals(1, categoryRepository.countProductsByCategory(category.id));
+    }
+
+    // countProductsByCategoryIds
+    @Test
+    @TestTransaction
+    void should_count_products_per_category() {
+        Store store = createStore();
+        Category phones = createCategory(store, "Phones", "phones", null);
+        Category empty = createCategory(store, "Empty", "empty", null);
+        TestData.product(store, phones, "iPhone 15", 15000, "ACTIVE");
+        TestData.product(store, phones, "Galaxy", 12000, "ACTIVE");
+
+        assertEquals(Map.of(phones.id, 2L),
+                categoryRepository.countProductsByCategoryIds(List.of(phones.id, empty.id)));
+    }
+
+    @Test
+    void should_return_empty_counts_when_category_ids_are_missing() {
+        assertTrue(categoryRepository.countProductsByCategoryIds(null).isEmpty());
+        assertTrue(categoryRepository.countProductsByCategoryIds(List.of()).isEmpty());
+    }
+
+    // findChildrenByParentIds
+    @Test
+    @TestTransaction
+    void should_group_children_by_parent() {
+        Store store = createStore();
+        Category electronics = createCategory(store, "Electronics", "electronics", null);
+        Category fashion = createCategory(store, "Fashion", "fashion", null);
+        createCategory(store, "Phones", "phones", electronics);
+        createCategory(store, "Laptops", "laptops", electronics);
+        createCategory(store, "Shirts", "shirts", fashion);
+
+        Map<UUID, List<Category>> result = categoryRepository
+                .findChildrenByParentIds(List.of(electronics.id, fashion.id));
+
+        assertEquals(List.of("Laptops", "Phones"), result.get(electronics.id).stream().map(c -> c.name).toList());
+        assertEquals(List.of("Shirts"), result.get(fashion.id).stream().map(c -> c.name).toList());
+    }
+
+    @Test
+    void should_return_no_children_when_parent_ids_are_missing() {
+        assertTrue(categoryRepository.findChildrenByParentIds(null).isEmpty());
+        assertTrue(categoryRepository.findChildrenByParentIds(List.of(UUID.randomUUID())).isEmpty());
+    }
+
+    @Test
+    void should_return_zero_categories_for_unknown_store() {
+        assertEquals(0, categoryRepository.countByStore(UUID.randomUUID()));
+        assertTrue(categoryRepository.findAllByStore(UUID.randomUUID(), 0, 10).isEmpty());
+    }
 }

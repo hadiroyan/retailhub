@@ -15,6 +15,11 @@ import org.junit.jupiter.api.Test;
 
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
+import org.hadiroyan.retailhub.util.TestData;
+import java.util.UUID;
+import org.hadiroyan.retailhub.model.Role;
+import org.hadiroyan.retailhub.model.UserRole;
+import io.quarkus.test.TestTransaction;
 
 @QuarkusTest
 public class UserRepositoryTest {
@@ -103,5 +108,54 @@ public class UserRepositoryTest {
         long count = userRepository.countByRole("USER");
 
         assertEquals(0, count);
+    }
+
+    @Test
+    void should_not_find_user_with_unknown_identity() {
+        assertTrue(userRepository.findByEmail("unknown@test.com").isEmpty());
+        assertTrue(userRepository.findByEmailWithRoles("unknown@test.com").isEmpty());
+        assertTrue(userRepository.findByEmailWithRolesAndPrivileges("unknown@test.com").isEmpty());
+        assertTrue(userRepository.findByProviderAndProviderId("GOOGLE", "unknown").isEmpty());
+        assertTrue(userRepository.findByRoleName("UNKNOWN").isEmpty());
+    }
+
+    @Test
+    void should_find_user_with_roles_and_privileges_loaded() {
+        User user = userRepository.findByEmailWithRolesAndPrivileges(SUPER_ADMIN_EMAIL).orElseThrow();
+
+        user.userRoles.forEach(ur -> assertFalse(ur.role.privileges.isEmpty()));
+    }
+
+    // findEmployeesByStore and countEmployeesByStore
+    @Test
+    @TestTransaction
+    void should_find_and_count_employees_of_store_ordered_by_name() {
+        UUID storeId = TestData.store("ACTIVE").id;
+        persistMember("Zaki", "STAFF", storeId);
+        persistMember("Andi", "MANAGER", storeId);
+
+        List<User> result = userRepository.findEmployeesByStore(storeId, 0, 10);
+
+        assertEquals(List.of("Andi", "Zaki"), result.stream().map(u -> u.fullName).toList());
+        assertEquals(2, userRepository.countEmployeesByStore(storeId));
+        assertEquals(1, userRepository.findEmployeesByStore(storeId, 0, 1).size());
+    }
+
+    @Test
+    @TestTransaction
+    void should_not_return_owner_or_employees_of_another_store() {
+        UUID storeId = TestData.store("ACTIVE").id;
+        persistMember("Owner", "OWNER", storeId);
+        persistMember("Andi", "STAFF", TestData.store("ACTIVE").id);
+
+        assertTrue(userRepository.findEmployeesByStore(storeId, 0, 10).isEmpty());
+        assertEquals(0, userRepository.countEmployeesByStore(storeId));
+    }
+
+    private void persistMember(String name, String roleName, UUID storeId) {
+        User user = new User(UUID.randomUUID() + "@test.com", "hashed", name);
+        userRepository.persist(user);
+        Role role = Role.find("name", roleName).firstResult();
+        new UserRole(user, role, storeId).persist();
     }
 }

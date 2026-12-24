@@ -19,8 +19,12 @@ import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.security.TestSecurity;
 import io.restassured.http.ContentType;
+import org.hadiroyan.retailhub.exception.NotFoundException;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.hamcrest.Matchers.*;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 @QuarkusTest
 public class CategoryResourceTest {
@@ -139,5 +143,63 @@ public class CategoryResourceTest {
                 .delete("/api/v1/stores/" + storeId + "/categories/" + categoryId)
                 .then()
                 .statusCode(200);
+    }
+
+    // Negative
+    @Test
+    void should_return_404_when_listing_categories_of_unknown_store() {
+        when(categoryService.listCategories(storeId, 0, 10)).thenThrow(new NotFoundException("Store not found"));
+
+        given()
+                .when()
+                .get("/api/v1/stores/" + storeId + "/categories")
+                .then()
+                .statusCode(404)
+                .body("message", equalTo("Store not found"));
+    }
+
+    @Test
+    void should_return_404_when_category_slug_not_found() {
+        when(categoryService.getCategoryBySlug(storeId, "unknown"))
+                .thenThrow(new NotFoundException("Category not found"));
+
+        given()
+                .when()
+                .get("/api/v1/stores/" + storeId + "/categories/unknown")
+                .then()
+                .statusCode(404);
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "POST, ''", "PUT, /cccccccc-cccc-cccc-cccc-cccccccccccc" })
+    @TestSecurity(user = "owner@example.com", roles = "OWNER")
+    void should_return_400_when_category_name_is_blank(String method, String path) {
+        given()
+                .contentType(ContentType.JSON)
+                .body("{ \"name\": \" \" }")
+                .when()
+                .request(method, "/api/v1/stores/" + storeId + "/categories" + path)
+                .then()
+                .statusCode(400);
+
+        verifyNoInteractions(categoryService);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "POST, ''",
+            "PUT, /cccccccc-cccc-cccc-cccc-cccccccccccc",
+            "DELETE, /cccccccc-cccc-cccc-cccc-cccccccccccc" })
+    @TestSecurity(user = "staff@example.com", roles = "STAFF")
+    void should_return_403_when_staff_changes_category(String method, String path) {
+        given()
+                .contentType(ContentType.JSON)
+                .body("{ \"name\": \"Electronics\" }")
+                .when()
+                .request(method, "/api/v1/stores/" + storeId + "/categories" + path)
+                .then()
+                .statusCode(403);
+
+        verifyNoInteractions(categoryService);
     }
 }

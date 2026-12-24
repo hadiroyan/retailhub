@@ -11,6 +11,10 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import java.util.Map;
 import java.util.Optional;
@@ -37,6 +41,10 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import io.quarkus.security.ForbiddenException;
+import java.util.List;
+import org.hadiroyan.retailhub.dto.request.UpdateCategoryRequest;
+import org.hadiroyan.retailhub.dto.response.PagedResponse;
+import org.hadiroyan.retailhub.exception.BadRequestException;
 
 @ExtendWith(MockitoExtension.class)
 public class CategoryServiceTest {
@@ -137,6 +145,8 @@ public class CategoryServiceTest {
 
         assertThrows(NotFoundException.class,
                 () -> categoryService.createCategory(storeId, mockUser.id, request));
+
+        verify(categoryRepository, never()).persist(any(Category.class));
     }
 
     @Test
@@ -155,5 +165,184 @@ public class CategoryServiceTest {
 
         assertThrows(ForbiddenException.class,
                 () -> categoryService.createCategory(storeId, mockUser.id, request));
+
+        verify(categoryRepository, never()).persist(any(Category.class));
+    }
+
+    // listCategories()
+    @Test
+    void should_list_root_categories_with_product_counts() {
+        Category root = category("Electronics", mockStore, null);
+        Category child = category("Phones", mockStore, root);
+        Map<UUID, List<Category>> children = Map.of(root.id, List.of(child));
+        Map<UUID, Long> counts = Map.of(child.id, 5L);
+        CategoryResponse response = new CategoryResponse();
+
+        when(storeRepository.findByIdOptional(storeId)).thenReturn(Optional.of(mockStore));
+        when(categoryRepository.findRootsByStore(storeId)).thenReturn(List.of(root));
+        when(categoryRepository.countByStore(storeId)).thenReturn(2L);
+        when(categoryRepository.findChildrenByParentIds(List.of(root.id))).thenReturn(children);
+        when(categoryRepository.countProductsByCategoryIds(List.of(root.id, child.id))).thenReturn(counts);
+        when(categoryMapper.toResponse(root, counts, children)).thenReturn(response);
+
+        PagedResponse<CategoryResponse> result = categoryService.listCategories(storeId, 0, 10);
+
+        assertEquals(1, result.content.size());
+        assertSame(response, result.content.get(0));
+    }
+
+    @Test
+    void should_not_list_categories_when_store_not_found() {
+        when(storeRepository.findByIdOptional(storeId)).thenReturn(Optional.empty());
+
+        assertThrows(NotFoundException.class, () -> categoryService.listCategories(storeId, 0, 10));
+
+        verifyNoInteractions(categoryRepository);
+    }
+
+    // getCategoryBySlug()
+    @Test
+    void should_get_category_by_slug() {
+        Category category = category("Electronics", mockStore, null);
+        CategoryResponse response = new CategoryResponse();
+
+        when(storeRepository.findByIdOptional(storeId)).thenReturn(Optional.of(mockStore));
+        when(categoryRepository.findByStoreAndSlug(storeId, "electronics")).thenReturn(Optional.of(category));
+        when(categoryMapper.toResponse(eq(category), anyMap(), anyMap())).thenReturn(response);
+
+        assertSame(response, categoryService.getCategoryBySlug(storeId, "electronics"));
+    }
+
+    @Test
+    void should_throw_not_found_when_slug_does_not_exist() {
+        when(storeRepository.findByIdOptional(storeId)).thenReturn(Optional.of(mockStore));
+        when(categoryRepository.findByStoreAndSlug(storeId, "unknown")).thenReturn(Optional.empty());
+
+        assertThrows(NotFoundException.class, () -> categoryService.getCategoryBySlug(storeId, "unknown"));
+    }
+
+    // updateCategory()
+    @Test
+    void should_update_category_and_regenerate_unique_slug() {
+        Category category = category("Electronics", mockStore, null);
+        Category parent = category("Gadgets", mockStore, null);
+        UpdateCategoryRequest request = updateRequest("New Name", parent.id);
+
+        mockWriteAccess(true);
+        when(categoryRepository.findByIdOptional(category.id)).thenReturn(Optional.of(category));
+        when(categoryRepository.findByIdOptional(parent.id)).thenReturn(Optional.of(parent));
+        when(categoryRepository.existsByStoreAndSlugAndIdNot(storeId, "new-name", category.id)).thenReturn(true);
+        when(categoryRepository.existsByStoreAndSlugAndIdNot(storeId, "new-name-2", category.id)).thenReturn(false);
+
+        categoryService.updateCategory(storeId, category.id, ownerId, request);
+
+        assertEquals("New Name", category.name);
+        assertEquals("new-name-2", category.slug);
+        assertSame(parent, category.parent);
+    }
+
+    @Test
+    void should_not_update_category_when_user_has_no_write_role() {
+        Category category = category("Electronics", mockStore, null);
+
+        mockWriteAccess(false);
+
+        assertThrows(ForbiddenException.class, () -> categoryService.updateCategory(
+                storeId, category.id, ownerId, updateRequest("New Name", null)));
+
+        assertEquals("Electronics", category.name);
+        verifyNoInteractions(categoryRepository);
+    }
+
+    @Test
+    void should_not_update_category_of_another_store() {
+        Category category = category("Electronics", anotherStore(), null);
+
+        mockWriteAccess(true);
+        when(categoryRepository.findByIdOptional(category.id)).thenReturn(Optional.of(category));
+
+        assertThrows(BadRequestException.class, () -> categoryService.updateCategory(
+                storeId, category.id, ownerId, updateRequest("New Name", null)));
+
+        assertEquals("Electronics", category.name);
+    }
+
+    @Test
+    void should_not_use_category_as_its_own_parent() {
+        Category category = category("Electronics", mockStore, null);
+
+        mockWriteAccess(true);
+        when(categoryRepository.findByIdOptional(category.id)).thenReturn(Optional.of(category));
+
+        assertThrows(BadRequestException.class, () -> categoryService.updateCategory(
+                storeId, category.id, ownerId, updateRequest("New Name", category.id)));
+
+        assertEquals("Electronics", category.name);
+        assertNull(category.parent);
+    }
+
+    // deleteCategory()
+    @Test
+    void should_delete_category() {
+        Category category = category("Electronics", mockStore, null);
+
+        mockWriteAccess(true);
+        when(categoryRepository.findByIdOptional(category.id)).thenReturn(Optional.of(category));
+
+        categoryService.deleteCategory(storeId, category.id, ownerId);
+
+        verify(categoryRepository).delete(category);
+    }
+
+    @Test
+    void should_not_delete_category_when_user_has_no_write_role() {
+        mockWriteAccess(false);
+
+        assertThrows(ForbiddenException.class,
+                () -> categoryService.deleteCategory(storeId, UUID.randomUUID(), ownerId));
+
+        verifyNoInteractions(categoryRepository);
+    }
+
+    @Test
+    void should_not_delete_category_of_another_store() {
+        Category category = category("Electronics", anotherStore(), null);
+
+        mockWriteAccess(true);
+        when(categoryRepository.findByIdOptional(category.id)).thenReturn(Optional.of(category));
+
+        assertThrows(BadRequestException.class,
+                () -> categoryService.deleteCategory(storeId, category.id, ownerId));
+
+        verify(categoryRepository, never()).delete(any(Category.class));
+    }
+
+    private void mockWriteAccess(boolean allowed) {
+        when(storeRepository.findByIdOptional(storeId)).thenReturn(Optional.of(mockStore));
+        when(userRoleRepository.userHasAnyRoleInStore(ownerId, Set.of("OWNER", "ADMIN", "MANAGER"), storeId))
+                .thenReturn(allowed);
+    }
+
+    private Store anotherStore() {
+        Store store = new Store();
+        store.id = UUID.randomUUID();
+        return store;
+    }
+
+    private Category category(String name, Store store, Category parent) {
+        Category category = new Category();
+        category.id = UUID.randomUUID();
+        category.name = name;
+        category.slug = name.toLowerCase();
+        category.store = store;
+        category.parent = parent;
+        return category;
+    }
+
+    private UpdateCategoryRequest updateRequest(String name, UUID parentId) {
+        UpdateCategoryRequest request = new UpdateCategoryRequest();
+        request.name = name;
+        request.parentId = parentId;
+        return request;
     }
 }

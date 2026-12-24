@@ -19,6 +19,7 @@ import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.security.TestSecurity;
 import io.restassured.http.ContentType;
+import org.hadiroyan.retailhub.exception.NotFoundException;
 
 @QuarkusTest
 public class StoreOrderResourceTest {
@@ -194,5 +195,46 @@ public class StoreOrderResourceTest {
                 .patch("/api/v1/stores/" + storeId + "/orders/" + orderId + "/status")
                 .then()
                 .statusCode(403);
+    }
+
+    // Negative
+    @Test
+    @TestSecurity(user = "owner@test.com", roles = "OWNER")
+    void should_return_404_when_store_order_not_found() {
+        when(currentUser.getUserId()).thenReturn(requesterId);
+        when(orderService.getOrderDetail(orderId, requesterId, false))
+                .thenThrow(new NotFoundException("Order not found"));
+
+        given()
+                .when()
+                .get("/api/v1/stores/" + storeId + "/orders/" + orderId)
+                .then()
+                .statusCode(404);
+    }
+
+    @Test
+    @TestSecurity(user = "customer@test.com", roles = "CUSTOMER")
+    void should_failed_get_store_order_detail_forbidden_for_customer() {
+        given()
+                .when()
+                .get("/api/v1/stores/" + storeId + "/orders/" + orderId)
+                .then()
+                .statusCode(403);
+
+        verifyNoInteractions(orderService);
+    }
+
+    @Test
+    @TestSecurity(user = "owner@test.com", roles = "OWNER")
+    void should_return_400_when_order_status_is_unknown() {
+        given()
+                .contentType(ContentType.JSON)
+                .body("{ \"status\": \"UNKNOWN\" }")
+                .when()
+                .patch("/api/v1/stores/" + storeId + "/orders/" + orderId + "/status")
+                .then()
+                .statusCode(400);
+
+        verifyNoInteractions(orderService);
     }
 }

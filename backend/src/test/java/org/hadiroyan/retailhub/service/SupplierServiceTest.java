@@ -118,6 +118,8 @@ public class SupplierServiceTest {
 
         assertThrows(ForbiddenException.class,
                 () -> supplierService.createSupplier(storeId, userId, request));
+
+        verify(supplierRepository, never()).persist(any(Supplier.class));
     }
 
     @Test
@@ -129,6 +131,8 @@ public class SupplierServiceTest {
 
         assertThrows(NotFoundException.class,
                 () -> supplierService.createSupplier(storeId, userId, request));
+
+        verify(supplierRepository, never()).persist(any(Supplier.class));
     }
 
     // =========================================================================
@@ -219,6 +223,8 @@ public class SupplierServiceTest {
 
         assertThrows(BadRequestException.class,
                 () -> supplierService.updateSupplier(storeId, supplierId, userId, request));
+
+        assertEquals("Test Supplier", mockSupplier.name);
     }
 
     // =========================================================================

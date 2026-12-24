@@ -159,6 +159,8 @@ public class OrderServiceTest {
 
         assertThrows(NotFoundException.class,
                 () -> orderService.createOrder(customerEmail, request));
+
+        verify(orderRepository, never()).persist(any(SalesOrder.class));
     }
 
     // listCustomerOrders()
@@ -213,6 +215,8 @@ public class OrderServiceTest {
 
         assertThrows(BadRequestException.class,
                 () -> orderService.cancelOrder(orderId, customerId));
+
+        assertEquals(OrderStatus.SHIPPED.name(), mockOrder.status);
     }
 
     @Test
@@ -262,6 +266,8 @@ public class OrderServiceTest {
 
         assertThrows(BadRequestException.class,
                 () -> orderService.updateOrderStatus(orderId, UUID.randomUUID(), request));
+
+        assertEquals(OrderStatus.DELIVERED.name(), mockOrder.status);
     }
 
     @Test
@@ -279,6 +285,9 @@ public class OrderServiceTest {
 
         assertThrows(BadRequestException.class,
                 () -> orderService.updateOrderStatus(orderId, UUID.randomUUID(), request));
+
+        assertEquals(1, mockProduct.stockQuantity);
+        assertEquals(OrderStatus.PENDING.name(), mockOrder.status);
     }
 
     @Test
@@ -291,6 +300,8 @@ public class OrderServiceTest {
 
         assertThrows(ForbiddenException.class,
                 () -> orderService.updateOrderStatus(orderId, UUID.randomUUID(), request));
+
+        assertEquals(OrderStatus.PENDING.name(), mockOrder.status);
     }
 
     // Helpers
@@ -316,5 +327,53 @@ public class OrderServiceTest {
         item.unitPrice = product.price;
         item.subtotal = product.price.multiply(BigDecimal.valueOf(quantity));
         return item;
+    }
+
+    @Test
+    void should_return_empty_list_when_customer_has_no_orders() {
+        UUID otherCustomerId = UUID.randomUUID();
+        when(orderRepository.findByCustomer(customerId, 0, 10)).thenReturn(List.of(mockOrder));
+
+        PagedResponse<OrderResponse> result = orderService.listCustomerOrders(otherCustomerId, 0, 10);
+
+        assertTrue(result.content.isEmpty());
+        assertEquals(0, result.totalElements);
+    }
+
+    // listStoreOrders()
+    @Test
+    void should_list_store_orders_success() {
+        when(storeRepository.findByIdOptional(storeId)).thenReturn(Optional.of(mockStore));
+        when(userRoleRepository.userHasAnyRoleInStore(any(), any(), any())).thenReturn(true);
+        when(orderRepository.findByStore(storeId, "PENDING", 0, 10)).thenReturn(List.of(mockOrder));
+        when(orderRepository.countByStore(storeId, "PENDING")).thenReturn(1L);
+        when(orderMapper.toResponse(mockOrder)).thenReturn(mockResponse);
+
+        PagedResponse<OrderResponse> result = orderService.listStoreOrders(
+                storeId, UUID.randomUUID(), "PENDING", 0, 10);
+
+        assertEquals(orderId, result.content.get(0).id);
+        assertEquals(1, result.totalElements);
+    }
+
+    @Test
+    void should_not_list_store_orders_when_user_has_no_role_in_store() {
+        when(storeRepository.findByIdOptional(storeId)).thenReturn(Optional.of(mockStore));
+        when(userRoleRepository.userHasAnyRoleInStore(any(), any(), any())).thenReturn(false);
+
+        assertThrows(ForbiddenException.class,
+                () -> orderService.listStoreOrders(storeId, UUID.randomUUID(), null, 0, 10));
+
+        verify(orderRepository, never()).findByStore(any(), any(), anyInt(), anyInt());
+    }
+
+    @Test
+    void should_not_cancel_order_of_another_customer() {
+        when(orderRepository.findByIdOptional(orderId)).thenReturn(Optional.of(mockOrder));
+
+        assertThrows(ForbiddenException.class,
+                () -> orderService.cancelOrder(orderId, UUID.randomUUID()));
+
+        assertEquals(OrderStatus.PENDING.name(), mockOrder.status);
     }
 }

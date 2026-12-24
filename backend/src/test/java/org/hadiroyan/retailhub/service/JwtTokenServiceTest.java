@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.hadiroyan.retailhub.util.TestConstanst.OWNER_EMAIL;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.util.List;
 import java.util.Set;
@@ -24,6 +26,7 @@ import jakarta.inject.Inject;
 import jakarta.json.JsonString;
 import jakarta.json.JsonValue;
 import jakarta.transaction.Transactional;
+import java.util.Map;
 
 @QuarkusTest
 public class JwtTokenServiceTest {
@@ -178,5 +181,49 @@ public class JwtTokenServiceTest {
 
         JsonWebToken jwt = jwtParser.parse(token);
         assertNotNull(jwt.getClaim("emailVerified"));
+    }
+
+    @Test
+    void should_reject_expired_token() {
+        User user = userRepository.findByEmail(SUPER_ADMIN_EMAIL).orElseThrow();
+
+        String token = jwtTokenService.generateToken(user, -3600);
+
+        assertThrows(ParseException.class, () -> jwtParser.parse(token));
+    }
+
+    @Test
+    void should_reject_token_with_changed_payload() {
+        User user = userRepository.findByEmail(CUSTOMER_EMAIL).orElseThrow();
+        User admin = userRepository.findByEmail(SUPER_ADMIN_EMAIL).orElseThrow();
+        String[] customerToken = jwtTokenService.generateToken(user).split("\\.");
+        String[] adminToken = jwtTokenService.generateToken(admin).split("\\.");
+
+        String forged = customerToken[0] + "." + adminToken[1] + "." + customerToken[2];
+
+        assertThrows(ParseException.class, () -> jwtParser.parse(forged));
+    }
+
+    @Test
+    void should_include_stores_claim_for_owner() throws ParseException {
+        User owner = userRepository.findByEmailWithRolesAndPrivileges(OWNER_EMAIL).orElseThrow();
+
+        String token = jwtTokenService.generateToken(owner,
+                (Object) List.of(Map.of("id", "store-1", "name", "Toko Maju", "slug", "toko-maju")));
+
+        JsonWebToken jwt = jwtParser.parse(token);
+        assertEquals(1, ((List<?>) jwt.getClaim("stores")).size());
+        assertNull(jwt.getClaim("assignedStore"));
+    }
+
+    @Test
+    void should_ignore_store_data_for_customer() throws ParseException {
+        User customer = userRepository.findByEmailWithRolesAndPrivileges(CUSTOMER_EMAIL).orElseThrow();
+
+        String token = jwtTokenService.generateToken(customer, (Object) Map.of("id", "store-1"), 3600);
+
+        JsonWebToken jwt = jwtParser.parse(token);
+        assertNull(jwt.getClaim("stores"));
+        assertNull(jwt.getClaim("assignedStore"));
     }
 }

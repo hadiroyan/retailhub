@@ -47,4 +47,11 @@ public class PrivilegeRepositoryTest {
         assertEquals(names.size(), privileges.size());
     }
 
+    @Test
+    void should_not_find_unknown_privilege() {
+        assertTrue(privilegeRepository.findByName("UNKNOWN").isEmpty());
+        assertFalse(privilegeRepository.existsByName("UNKNOWN"));
+        assertTrue(privilegeRepository.findByResource("UNKNOWN").isEmpty());
+        assertTrue(privilegeRepository.findByNames(List.of("UNKNOWN")).isEmpty());
+    }
 }

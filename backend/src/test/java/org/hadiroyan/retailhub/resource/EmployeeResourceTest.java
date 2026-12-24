@@ -14,6 +14,8 @@ import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.security.TestSecurity;
 import io.restassured.http.ContentType;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.*;
@@ -152,5 +154,49 @@ public class EmployeeResourceTest {
                 .delete("/api/v1/stores/" + storeId + "/employees/" + targetUserId)
                 .then()
                 .statusCode(401);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{ \"email\": \"not-an-email\", \"password\": \"Password123\", \"fullName\": \"Budi\", \"role\": \"STAFF\" }",
+            "{ \"email\": \"budi@mail.com\", \"password\": \"short\", \"fullName\": \"Budi\", \"role\": \"STAFF\" }",
+            "{ \"email\": \"budi@mail.com\", \"password\": \"Password123\", \"fullName\": \"Budi\" }" })
+    @TestSecurity(user = "owner@example.com", roles = { "OWNER" })
+    void should_return_400_when_employee_data_is_invalid(String body) {
+        given()
+                .contentType(ContentType.JSON)
+                .body(body)
+                .when()
+                .post("/api/v1/stores/" + storeId + "/employees")
+                .then()
+                .statusCode(400);
+
+        verifyNoInteractions(employeeService);
+    }
+
+    @Test
+    @TestSecurity(user = "manager@example.com", roles = { "MANAGER" })
+    void should_forbidden_when_manager_create_employee() {
+        given()
+                .contentType(ContentType.JSON)
+                .body("{}")
+                .when()
+                .post("/api/v1/stores/" + storeId + "/employees")
+                .then()
+                .statusCode(403);
+
+        verifyNoInteractions(employeeService);
+    }
+
+    @Test
+    @TestSecurity(user = "staff@example.com", roles = { "STAFF" })
+    void should_forbidden_when_staff_list_employees() {
+        given()
+                .when()
+                .get("/api/v1/stores/" + storeId + "/employees")
+                .then()
+                .statusCode(403);
+
+        verifyNoInteractions(employeeService);
     }
 }

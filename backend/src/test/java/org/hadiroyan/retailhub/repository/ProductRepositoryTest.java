@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import io.quarkus.test.TestTransaction;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
+import org.hadiroyan.retailhub.util.TestData;
 
 @QuarkusTest
 public class ProductRepositoryTest {
@@ -186,5 +187,86 @@ public class ProductRepositoryTest {
         product.status = "ACTIVE";
         productRepository.persist(product);
         return product;
+    }
+
+    @Test
+    void should_return_no_products_for_unknown_store() {
+        assertTrue(productRepository.findByStore(UUID.randomUUID(), null, null, null, 0, 10).isEmpty());
+        assertEquals(0, productRepository.countAllByStore(UUID.randomUUID()));
+    }
+
+    // countByStore
+    @Test
+    @TestTransaction
+    void should_count_products_with_the_same_filter_as_the_list() {
+        Store store = createStore();
+        Category phones = createCategory(store, "Phones");
+        createProduct(store, phones, "SKU-001", "iPhone 15", BigDecimal.valueOf(15000));
+        createProduct(store, null, "SKU-002", "iPhone Case", BigDecimal.valueOf(100));
+
+        assertEquals(2, productRepository.countByStore(store.id, "iphone", null));
+        assertEquals(1, productRepository.countByStore(store.id, "iphone", phones.id));
+    }
+
+    @Test
+    @TestTransaction
+    void should_count_zero_when_filter_does_not_match() {
+        Store store = createStore();
+        createProduct(store, null, "SKU-001", "iPhone 15", BigDecimal.valueOf(15000));
+
+        assertEquals(0, productRepository.countByStore(store.id, "samsung", null));
+        assertEquals(0, productRepository.countByStore(UUID.randomUUID(), null, null));
+    }
+
+    // existsByStoreAndSkuAndIdNot
+    @Test
+    @TestTransaction
+    void should_return_true_when_sku_is_used_by_another_product() {
+        Store store = createStore();
+        Product product = createProduct(store, null, "SKU-001", "iPhone 15", BigDecimal.valueOf(15000));
+
+        assertTrue(productRepository.existsByStoreAndSkuAndIdNot(store.id, product.sku, UUID.randomUUID()));
+    }
+
+    @Test
+    @TestTransaction
+    void should_return_false_when_sku_belongs_to_the_same_product() {
+        Store store = createStore();
+        Product product = createProduct(store, null, "SKU-001", "iPhone 15", BigDecimal.valueOf(15000));
+
+        assertFalse(productRepository.existsByStoreAndSkuAndIdNot(store.id, product.sku, product.id));
+    }
+
+    // findAllActive and countAllActive
+    @Test
+    @TestTransaction
+    void should_find_active_products_with_all_filters() {
+        Store store = createStore();
+        Category phones = createCategory(store, "Phones");
+        createProduct(store, phones, "SKU-001", "iPhone 15", BigDecimal.valueOf(15000));
+        createProduct(store, phones, "SKU-002", "iPhone 14", BigDecimal.valueOf(10000));
+        createProduct(store, null, "SKU-003", "iPhone Case", BigDecimal.valueOf(100));
+
+        List<Product> result = productRepository.findAllActive("IPHONE", store.id, phones.id, "asc", 0, 10);
+
+        assertEquals(List.of("iPhone 14", "iPhone 15"), result.stream().map(p -> p.name).toList());
+        assertEquals(2, productRepository.countAllActive("IPHONE", store.id, phones.id));
+        assertEquals("iPhone 15",
+                productRepository.findAllActive(null, store.id, null, "desc", 0, 1).get(0).name);
+        assertEquals(3, productRepository.findAllActive(null, store.id, null, null, 0, 10).size());
+    }
+
+    @Test
+    @TestTransaction
+    void should_not_find_draft_products_or_products_of_inactive_stores() {
+        Store active = TestData.store("ACTIVE");
+        Store suspended = TestData.store("SUSPEND");
+        TestData.product(active, null, "Draft", 100, "DRAFT");
+        TestData.product(suspended, null, "Hidden", 100, "ACTIVE");
+
+        assertTrue(productRepository.findAllActive(null, active.id, null, null, 0, 10).isEmpty());
+        assertTrue(productRepository.findAllActive(null, suspended.id, null, null, 0, 10).isEmpty());
+        assertEquals(0, productRepository.countAllActive(null, active.id, null));
+        assertEquals(0, productRepository.countAllActive(null, suspended.id, null));
     }
 }

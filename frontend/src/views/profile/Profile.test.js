@@ -1,0 +1,109 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { api, router } from "../../test/mocks";
+import { click, field, findButtons, loginAs, mountPage, ok, rejection, resetPage } from "../../test/page";
+import { useAuthStore } from "../../stores/auth";
+import Profile from "./Profile.vue";
+
+vi.mock("../../services/api", async () => (await import("../../test/mocks")).apiModule);
+vi.mock("vue-router", async () => (await import("../../test/mocks")).vueRouterModule);
+
+describe("Profile", () => {
+  beforeEach(() => {
+    resetPage();
+    loginAs("CUSTOMER", { phone: "0812", address: "Jakarta", emailVerified: true });
+  });
+
+  const fillPassword = async (wrapper, current, next, confirm) => {
+    await field(wrapper, "Enter current password").setValue(current);
+    await field(wrapper, "Min 8 characters").setValue(next);
+    await field(wrapper, "Repeat new password").setValue(confirm);
+    await click(wrapper, "Change Password");
+  };
+
+  it("saves the profile", async () => {
+    api.put.mockResolvedValue(ok({ fullName: "Andi" }));
+    const wrapper = await mountPage(Profile);
+
+    await field(wrapper, "Your full name").setValue("Andi");
+    await click(wrapper, "Save Changes");
+
+    expect(api.put).toHaveBeenCalledExactlyOnceWith("/api/auth/me", {
+      fullName: "Andi",
+      phone: "0812",
+      address: "Jakarta",
+    });
+    expect(useAuthStore().userName).toBe("Andi");
+  });
+
+  it("does not send an empty name", async () => {
+    const wrapper = await mountPage(Profile);
+
+    await field(wrapper, "Your full name").setValue(" ");
+    await click(wrapper, "Save Changes");
+
+    expect(wrapper.text()).toContain("Full name is required");
+    expect(api.put).not.toHaveBeenCalled();
+  });
+
+  it("keeps the old profile when the server rejects it", async () => {
+    api.put.mockRejectedValue(rejection("Phone is not valid"));
+    const wrapper = await mountPage(Profile);
+
+    await field(wrapper, "Your full name").setValue("Andi");
+    await click(wrapper, "Save Changes");
+
+    expect(wrapper.text()).toContain("Phone is not valid");
+    expect(useAuthStore().userName).toBe("Budi");
+  });
+
+  it("changes the password after confirmation and asks to log in again", async () => {
+    api.post.mockResolvedValue(ok(null));
+    const wrapper = await mountPage(Profile);
+
+    await fillPassword(wrapper, "oldpass123", "newpass123", "newpass123");
+    expect(api.post).not.toHaveBeenCalled();
+    await click(wrapper, "Yes, Change");
+    expect(api.post).toHaveBeenLastCalledWith("/api/auth/change-password", {
+      currentPassword: "oldpass123",
+      newPassword: "newpass123",
+      confirmPassword: "newpass123",
+    });
+    await click(wrapper, "Login Again");
+
+    expect(useAuthStore().isAuthenticated).toBe(false);
+    expect(router.push).toHaveBeenCalledWith({ name: "login" });
+  });
+
+  it.each([
+    ["", "newpass123", "newpass123", "Current password is required"],
+    ["oldpass123", "short", "short", "New password must be at least 8 characters"],
+    ["oldpass123", "newpass123", "newpass124", "Passwords do not match"],
+  ])("does not send password change %s / %s / %s", async (current, next, confirm, message) => {
+    const wrapper = await mountPage(Profile);
+
+    await fillPassword(wrapper, current, next, confirm);
+
+    expect(wrapper.text()).toContain(message);
+    expect(findButtons(wrapper, "Yes, Change")).toHaveLength(0);
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it("stays logged in when the current password is wrong", async () => {
+    api.post.mockRejectedValue(rejection("Current password is incorrect"));
+    const wrapper = await mountPage(Profile);
+
+    await fillPassword(wrapper, "wrongpass", "newpass123", "newpass123");
+    await click(wrapper, "Yes, Change");
+
+    expect(wrapper.text()).toContain("Current password is incorrect");
+    expect(findButtons(wrapper, "Login Again")).toHaveLength(0);
+    expect(useAuthStore().isAuthenticated).toBe(true);
+  });
+
+  it("offers email verification only while the email is not verified", async () => {
+    expect(findButtons(await mountPage(Profile), "Verify now")).toHaveLength(0);
+
+    loginAs("CUSTOMER", { emailVerified: false });
+    expect(findButtons(await mountPage(Profile), "Verify now")).toHaveLength(1);
+  });
+});

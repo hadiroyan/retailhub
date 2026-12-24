@@ -19,6 +19,8 @@ import org.junit.jupiter.api.TestInstance.Lifecycle;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
+import org.hadiroyan.retailhub.util.TestData;
+import io.quarkus.test.TestTransaction;
 
 @QuarkusTest
 @TestInstance(Lifecycle.PER_CLASS)
@@ -109,5 +111,56 @@ public class StoreRepositoryTest {
     void should_return_total_active_store() {
         long result = storeRepository.countAllActive();
         assertEquals(1, result);
+    }
+
+    @Test
+    void should_return_total_store_of_owner() {
+        assertEquals(2, storeRepository.countByOwner(ownerId));
+        assertEquals(2, storeRepository.findAllByOwnerId(ownerId).size());
+    }
+
+    @Test
+    void should_return_nothing_for_user_without_store() {
+        UUID unknownOwner = UUID.randomUUID();
+
+        assertTrue(storeRepository.findByOwner(unknownOwner, 0, 10).isEmpty());
+        assertTrue(storeRepository.findAllByOwnerId(unknownOwner).isEmpty());
+        assertEquals(0, storeRepository.countByOwner(unknownOwner));
+    }
+
+    // findAllPaged
+    @Test
+    void should_return_stores_of_every_status_by_page() {
+        assertEquals(2, storeRepository.findAllPaged(0, 10).size());
+        assertEquals(1, storeRepository.findAllPaged(0, 1).size());
+    }
+
+    @Test
+    void should_return_empty_when_page_is_after_the_last_page() {
+        assertTrue(storeRepository.findAllPaged(5, 10).isEmpty());
+        assertTrue(storeRepository.findAllActive(5, 10).isEmpty());
+    }
+
+    // countAll and countAllActive
+    @Test
+    @TestTransaction
+    void should_not_count_suspended_store_as_active() {
+        TestData.store(StoreStatus.SUSPEND.name());
+
+        assertEquals(3, storeRepository.countAll());
+        assertEquals(1, storeRepository.countAllActive());
+    }
+
+    // existsBySlugAndIdNot
+    @Test
+    void should_return_true_when_slug_is_used_by_another_store() {
+        assertTrue(storeRepository.existsBySlugAndIdNot("toko-aktif", UUID.randomUUID()));
+    }
+
+    @Test
+    void should_return_false_when_slug_belongs_to_the_same_store() {
+        UUID storeId = storeRepository.findBySlug("toko-aktif").orElseThrow().id;
+
+        assertFalse(storeRepository.existsBySlugAndIdNot("toko-aktif", storeId));
     }
 }

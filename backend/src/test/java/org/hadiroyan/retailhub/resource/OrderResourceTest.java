@@ -19,6 +19,9 @@ import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.security.TestSecurity;
 import io.restassured.http.ContentType;
+import org.hadiroyan.retailhub.exception.NotFoundException;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 @QuarkusTest
 public class OrderResourceTest {
@@ -151,5 +154,80 @@ public class OrderResourceTest {
                 .delete("/api/v1/orders/" + orderId)
                 .then()
                 .statusCode(401);
+    }
+
+    // Negative
+    @Test
+    @TestSecurity(user = "customer@test.com", roles = "CUSTOMER")
+    void should_return_400_when_order_has_no_items() {
+        given()
+                .contentType(ContentType.JSON)
+                .body("""
+                        {
+                            "storeId": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+                            "recipientName": "John Doe",
+                            "phone": "08123456789",
+                            "shippingAddress": "Jl. Sudirman No. 1",
+                            "items": []
+                        }
+                        """)
+                .when()
+                .post("/api/v1/orders")
+                .then()
+                .statusCode(400);
+
+        verifyNoInteractions(orderService);
+    }
+
+    @Test
+    @TestSecurity(user = "customer@test.com", roles = "CUSTOMER")
+    void should_return_400_when_item_quantity_is_zero() {
+        given()
+                .contentType(ContentType.JSON)
+                .body("""
+                        {
+                            "storeId": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+                            "recipientName": "John Doe",
+                            "phone": "08123456789",
+                            "shippingAddress": "Jl. Sudirman No. 1",
+                            "items": [{ "productId": "dddddddd-dddd-dddd-dddd-dddddddddddd", "quantity": 0 }]
+                        }
+                        """)
+                .when()
+                .post("/api/v1/orders")
+                .then()
+                .statusCode(400);
+
+        verifyNoInteractions(orderService);
+    }
+
+    @Test
+    @TestSecurity(user = "customer@test.com", roles = "CUSTOMER")
+    void should_return_404_when_order_not_found() {
+        when(currentUser.getUserId()).thenReturn(customerId);
+        when(orderService.getOrderDetail(orderId, customerId, true))
+                .thenThrow(new NotFoundException("Order not found"));
+
+        given()
+                .when()
+                .get("/api/v1/orders/" + orderId)
+                .then()
+                .statusCode(404);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "GET, ''",
+            "GET, /cccccccc-cccc-cccc-cccc-cccccccccccc",
+            "DELETE, /cccccccc-cccc-cccc-cccc-cccccccccccc" })
+    @TestSecurity(user = "owner@test.com", roles = "OWNER")
+    void should_return_403_when_owner_uses_customer_orders(String method, String path) {
+        given()
+                .when()
+                .request(method, "/api/v1/orders" + path)
+                .then()
+                .statusCode(403);
+
+        verifyNoInteractions(orderService);
     }
 }

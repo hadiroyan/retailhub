@@ -11,6 +11,8 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.hadiroyan.retailhub.util.TestConstanst.OWNER_EMAIL;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.util.Optional;
 import java.util.UUID;
@@ -40,6 +42,8 @@ import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
 import jakarta.transaction.Transactional;
+import org.hadiroyan.retailhub.dto.request.ChangePasswordRequest;
+import org.hadiroyan.retailhub.dto.request.UpdateProfileRequest;
 
 @QuarkusTest
 public class AuthServiceTest {
@@ -400,5 +404,159 @@ public class AuthServiceTest {
             emailVerificationTokenRepository.delete("user.id", user.id);
             userRepository.delete(user);
         });
+    }
+
+    @Test
+    void should_failed_register_customer_with_existing_email() {
+        RegisterCustomerRequest request = new RegisterCustomerRequest();
+        request.email = SUPER_ADMIN_EMAIL;
+        request.password = TEST_PASSWORD;
+        request.fullName = "Another Name";
+
+        assertThrows(EmailAlreadyExistsException.class, () -> authService.registerCustomer(request));
+
+        entityManager.clear();
+        assertEquals("Test Super Admin", userRepository.findByEmail(SUPER_ADMIN_EMAIL).orElseThrow().fullName);
+    }
+
+    @Test
+    void should_failed_register_customer_with_weak_password() {
+        RegisterCustomerRequest request = new RegisterCustomerRequest();
+        request.email = "weakpass@test.com";
+        request.password = "short";
+        request.fullName = "Weak Password";
+
+        assertThrows(RuntimeException.class, () -> authService.registerCustomer(request));
+
+        assertFalse(userRepository.existsByEmail("weakpass@test.com"));
+    }
+
+    @Test
+    void should_fail_generate_token_for_user_without_id() {
+        User user = new User("noid@test.com", "hashed", "No Id");
+
+        assertThrows(RuntimeException.class, () -> authService.generateTokenForUser(user));
+    }
+
+    // OTP — generateAndSendOtp
+    @Test
+    void should_generate_active_six_digit_otp_and_count_it() {
+        User user = userRepository.findByEmail(CUSTOMER_EMAIL).orElseThrow();
+        otpRateLimiter.reset(user.id);
+
+        authService.generateAndSendOtp(user);
+
+        EmailVerificationToken token = emailVerificationTokenRepository
+                .findLatestActiveByUserId(user.id).orElseThrow();
+        assertTrue(token.otp.matches("\\d{6}"));
+        assertFalse(token.used);
+        assertEquals(1, otpRateLimiter.peek(user.id));
+
+        resetVerifiedState(user.id, user.email);
+    }
+
+    @Test
+    void should_not_generate_otp_for_unsaved_user() {
+        User user = new User("unsaved@test.com", "hashed", "Unsaved User");
+        user.id = UUID.randomUUID();
+
+        assertThrows(RuntimeException.class, () -> authService.generateAndSendOtp(user));
+
+        assertTrue(emailVerificationTokenRepository.findLatestActiveByUserId(user.id).isEmpty());
+        otpRateLimiter.reset(user.id);
+    }
+
+    // updateProfile
+    @Test
+    void should_update_profile_successfully() {
+        registerTestCustomer("profile@test.com");
+        UpdateProfileRequest request = new UpdateProfileRequest();
+        request.fullName = "Changed Name";
+        request.phone = "08123456789";
+        request.address = "Jl. Sudirman No. 1";
+
+        UserResponse response = authService.updateProfile("profile@test.com", request);
+
+        assertEquals("Changed Name", response.fullName);
+        entityManager.clear();
+        User saved = userRepository.findByEmail("profile@test.com").orElseThrow();
+        assertEquals("Changed Name", saved.fullName);
+        assertEquals("08123456789", saved.phone);
+        assertEquals("Jl. Sudirman No. 1", saved.address);
+
+        cleanupUser("profile@test.com");
+    }
+
+    @Test
+    void should_fail_update_profile_for_nonexistent_email() {
+        UpdateProfileRequest request = new UpdateProfileRequest();
+        request.fullName = "Changed Name";
+
+        assertThrows(NotFoundException.class,
+                () -> authService.updateProfile("nonexistent@test.com", request));
+
+        assertFalse(userRepository.existsByEmail("nonexistent@test.com"));
+    }
+
+    // changePassword
+    @Test
+    void should_change_password_successfully() {
+        registerTestCustomer("changepass@test.com");
+
+        authService.changePassword("changepass@test.com",
+                changePasswordRequest(TEST_PASSWORD, "newPassword456", "newPassword456"));
+
+        assertPassword("changepass@test.com", "newPassword456");
+        LoginRequest oldLogin = new LoginRequest();
+        oldLogin.email = "changepass@test.com";
+        oldLogin.password = TEST_PASSWORD;
+        assertThrows(UnauthorizedException.class, () -> authService.login(oldLogin));
+
+        cleanupUser("changepass@test.com");
+    }
+
+    @Test
+    void should_fail_change_password_with_wrong_current_password() {
+        assertThrows(BadRequestException.class, () -> authService.changePassword(OWNER_EMAIL,
+                changePasswordRequest("wrongPassword", "newPassword456", "newPassword456")));
+
+        assertPassword(OWNER_EMAIL, TEST_PASSWORD);
+    }
+
+    @Test
+    void should_fail_change_password_when_confirmation_does_not_match() {
+        assertThrows(BadRequestException.class, () -> authService.changePassword(OWNER_EMAIL,
+                changePasswordRequest(TEST_PASSWORD, "newPassword456", "different789")));
+
+        assertPassword(OWNER_EMAIL, TEST_PASSWORD);
+    }
+
+    @Test
+    void should_fail_change_password_when_new_password_is_the_same() {
+        assertThrows(BadRequestException.class, () -> authService.changePassword(OWNER_EMAIL,
+                changePasswordRequest(TEST_PASSWORD, TEST_PASSWORD, TEST_PASSWORD)));
+
+        assertPassword(OWNER_EMAIL, TEST_PASSWORD);
+    }
+
+    private void registerTestCustomer(String email) {
+        RegisterCustomerRequest request = new RegisterCustomerRequest();
+        request.email = email;
+        request.password = TEST_PASSWORD;
+        request.fullName = "Test Customer";
+        authService.registerCustomer(request);
+    }
+
+    private ChangePasswordRequest changePasswordRequest(String current, String newPassword, String confirm) {
+        ChangePasswordRequest request = new ChangePasswordRequest();
+        request.currentPassword = current;
+        request.newPassword = newPassword;
+        request.confirmPassword = confirm;
+        return request;
+    }
+
+    private void assertPassword(String email, String expected) {
+        entityManager.clear();
+        assertTrue(passwordService.verify(expected, userRepository.findByEmail(email).orElseThrow().password));
     }
 }

@@ -22,6 +22,7 @@ import io.restassured.http.ContentType;
 import io.restassured.response.Response;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
+import org.hadiroyan.retailhub.service.OtpRateLimiter;
 
 @QuarkusTest
 class AuthResourceTest {
@@ -34,6 +35,9 @@ class AuthResourceTest {
 
     @Inject
     EmailVerificationTokenRepository tokenRepository;
+
+    @Inject
+    OtpRateLimiter otpRateLimiter;
 
     private static final String BASE_PATH = "/api/auth";
 
@@ -112,7 +116,6 @@ class AuthResourceTest {
     }
 
     @Test
-    @Transactional
     void should_register_customer_successfully_and_auto_login() {
         RegisterCustomerRequest request = new RegisterCustomerRequest();
         request.email = "newcustomer@integration.test";
@@ -132,8 +135,7 @@ class AuthResourceTest {
         String jwtCookie = response.getCookie("jwt");
         assertNotNull(jwtCookie, "JWT cookie should be set after registration (auto-login)");
 
-        userRepository.findByEmail("newcustomer@integration.test")
-                .ifPresent(user -> userRepository.delete(user));
+        cleanupUser("newcustomer@integration.test");
     }
 
     @Test
@@ -172,7 +174,6 @@ class AuthResourceTest {
     }
 
     @Test
-    @Transactional
     void should_register_owner_successfully_and_auto_login() {
         RegisterOwnerRequest request = new RegisterOwnerRequest();
         request.email = "newowner@integration.test";
@@ -195,8 +196,7 @@ class AuthResourceTest {
         String jwtCookie = response.getCookie("jwt");
         assertNotNull(jwtCookie);
 
-        userRepository.findByEmail("newowner@integration.test")
-                .ifPresent(user -> userRepository.delete(user));
+        cleanupUser("newowner@integration.test");
     }
 
     @Test
@@ -282,7 +282,6 @@ class AuthResourceTest {
     }
 
     @Test
-    @Transactional
     void should_complete_full_auth_flow() {
         String testEmail = "flowtest@integration.test";
 
@@ -346,8 +345,7 @@ class AuthResourceTest {
                 .statusCode(200)
                 .body("data.email", equalTo(testEmail));
 
-        userRepository.findByEmail(testEmail)
-                .ifPresent(user -> userRepository.delete(user));
+        cleanupUser(testEmail);
     }
 
     // verify-email
@@ -485,5 +483,181 @@ class AuthResourceTest {
         User user = userRepository.findByEmail(email).orElseThrow();
         user.emailVerified = false;
         tokenRepository.delete("user.id", userId);
+        otpRateLimiter.reset(userId);
+    }
+
+    // logout
+    @Test
+    void should_not_reopen_session_after_logout() {
+        String logoutCookie = given()
+                .when()
+                .post(BASE_PATH + "/logout")
+                .then()
+                .statusCode(200)
+                .extract()
+                .cookie("jwt");
+
+        given()
+                .cookie("jwt", logoutCookie == null ? "" : logoutCookie)
+                .when()
+                .get(BASE_PATH + "/me")
+                .then()
+                .statusCode(401);
+    }
+
+    // update profile
+    @Test
+    void should_update_profile_successfully() {
+        String email = "profile@integration.test";
+        String jwtCookie = registerCustomerAndGetCookie(email);
+
+        given()
+                .cookie("jwt", jwtCookie)
+                .contentType(ContentType.JSON)
+                .body("{ \"fullName\": \"Changed Name\", \"phone\": \"08123456789\" }")
+                .when()
+                .put(BASE_PATH + "/me")
+                .then()
+                .statusCode(200)
+                .body("data.fullName", equalTo("Changed Name"));
+
+        assertEquals("Changed Name", userRepository.findByEmail(email).orElseThrow().fullName);
+
+        cleanupUser(email);
+    }
+
+    @Test
+    void should_fail_update_profile_with_blank_name() {
+        String jwtCookie = loginAndGetCookie(OWNER_EMAIL, TEST_PASSWORD);
+
+        given()
+                .cookie("jwt", jwtCookie)
+                .contentType(ContentType.JSON)
+                .body("{ \"fullName\": \" \" }")
+                .when()
+                .put(BASE_PATH + "/me")
+                .then()
+                .statusCode(400);
+
+        assertEquals("Test Owner", userRepository.findByEmail(OWNER_EMAIL).orElseThrow().fullName);
+    }
+
+    @Test
+    void should_fail_update_profile_without_jwt() {
+        given()
+                .contentType(ContentType.JSON)
+                .body("{ \"fullName\": \"Changed Name\" }")
+                .when()
+                .put(BASE_PATH + "/me")
+                .then()
+                .statusCode(401);
+    }
+
+    // change password
+    @Test
+    void should_change_password_and_clear_cookie() {
+        String email = "changepass@integration.test";
+        String jwtCookie = registerCustomerAndGetCookie(email);
+
+        Response response = given()
+                .cookie("jwt", jwtCookie)
+                .contentType(ContentType.JSON)
+                .body(changePasswordBody("SecurePass123", "NewSecure456", "NewSecure456"))
+                .when()
+                .post(BASE_PATH + "/change-password")
+                .then()
+                .statusCode(200)
+                .extract()
+                .response();
+
+        assertEquals(0, response.getDetailedCookie("jwt").getMaxAge());
+        assertNotNull(loginAndGetCookie(email, "NewSecure456"));
+
+        cleanupUser(email);
+    }
+
+    @Test
+    void should_fail_change_password_with_invalid_data() {
+        String jwtCookie = loginAndGetCookie(OWNER_EMAIL, TEST_PASSWORD);
+
+        for (String body : new String[] {
+                changePasswordBody("wrongPassword", "NewSecure456", "NewSecure456"),
+                changePasswordBody(TEST_PASSWORD, "short", "short"),
+                changePasswordBody(TEST_PASSWORD, "NewSecure456", "Different789") }) {
+            given()
+                    .cookie("jwt", jwtCookie)
+                    .contentType(ContentType.JSON)
+                    .body(body)
+                    .when()
+                    .post(BASE_PATH + "/change-password")
+                    .then()
+                    .statusCode(400);
+        }
+
+        assertNotNull(loginAndGetCookie(OWNER_EMAIL, TEST_PASSWORD), "Password must not change");
+    }
+
+    @Test
+    void should_fail_change_password_without_jwt() {
+        given()
+                .contentType(ContentType.JSON)
+                .body(changePasswordBody(TEST_PASSWORD, "NewSecure456", "NewSecure456"))
+                .when()
+                .post(BASE_PATH + "/change-password")
+                .then()
+                .statusCode(401);
+    }
+
+    // role check
+    @Test
+    void should_forbid_super_admin_on_email_verification() {
+        String jwtCookie = loginAndGetCookie(SUPER_ADMIN_EMAIL, TEST_PASSWORD);
+
+        given()
+                .cookie("jwt", jwtCookie)
+                .contentType(ContentType.JSON)
+                .body("{ \"otp\": \"123456\" }")
+                .when()
+                .post(BASE_PATH + "/verify-email")
+                .then()
+                .statusCode(403);
+
+        given()
+                .cookie("jwt", jwtCookie)
+                .when()
+                .post(BASE_PATH + "/resend-otp")
+                .then()
+                .statusCode(403);
+    }
+
+    private String registerCustomerAndGetCookie(String email) {
+        RegisterCustomerRequest request = new RegisterCustomerRequest();
+        request.email = email;
+        request.password = "SecurePass123";
+        request.fullName = "Test Customer";
+
+        return given()
+                .contentType(ContentType.JSON)
+                .body(request)
+                .when()
+                .post(BASE_PATH + "/register-customer")
+                .then()
+                .statusCode(201)
+                .extract()
+                .cookie("jwt");
+    }
+
+    private String changePasswordBody(String current, String newPassword, String confirm) {
+        return """
+                { "currentPassword": "%s", "newPassword": "%s", "confirmPassword": "%s" }
+                """.formatted(current, newPassword, confirm);
+    }
+
+    @Transactional
+    public void cleanupUser(String email) {
+        userRepository.findByEmail(email).ifPresent(user -> {
+            tokenRepository.delete("user.id", user.id);
+            userRepository.delete(user);
+        });
     }
 }

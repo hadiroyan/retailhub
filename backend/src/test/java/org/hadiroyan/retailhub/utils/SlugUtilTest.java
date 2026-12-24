@@ -63,4 +63,19 @@ public class SlugUtilTest {
         String result = slugUtil.generateUniqueSlugForUpdate("Store C", id);
         assertEquals("store-c", result);
     }
+
+    @Test
+    void should_drop_symbols_that_are_not_allowed_in_slug() {
+        assertEquals("toko-maju-1", SlugUtil.toSlug("Toko @Maju! #1"));
+    }
+
+    @Test
+    void should_add_number_on_update_if_slug_is_used_by_another_store() {
+        UUID id = UUID.randomUUID();
+
+        Mockito.when(storeRepository.existsBySlugAndIdNot("store-d", id)).thenReturn(true);
+        Mockito.when(storeRepository.existsBySlugAndIdNot("store-d-2", id)).thenReturn(false);
+
+        assertEquals("store-d-2", slugUtil.generateUniqueSlugForUpdate("Store D", id));
+    }
 }

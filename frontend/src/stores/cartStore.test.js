@@ -51,4 +51,70 @@ describe("cartStore", () => {
     expect(cart.isInCart("p1", "store-a")).toBe(false);
     expect(cart.isInCart("p2", "store-b")).toBe(true);
   });
+
+  it("copies the product data that checkout needs", () => {
+    cart.addItem({ ...coffee, imageUrls: ["https://cdn.test/a.png"] }, storeA);
+
+    expect(cart.items[0]).toEqual({
+      productId: "p1",
+      sku: "COF",
+      name: "Coffee",
+      price: 10000,
+      quantity: 1,
+      storeId: "store-a",
+      storeName: "Store A",
+      storeSlug: "store-a",
+      imageUrl: "https://cdn.test/a.png",
+    });
+  });
+
+  it("does not merge the same product from different stores", () => {
+    cart.addItem(coffee, storeA);
+    cart.addItem(coffee, storeB);
+
+    expect(cart.items).toHaveLength(2);
+    expect(cart.getQuantity("p1", "store-a")).toBe(1);
+  });
+
+  it("ignores a quantity change for a product that is not in the cart", () => {
+    cart.addItem(coffee, storeA);
+    cart.updateQuantity("p1", "store-b", 5);
+
+    expect(cart.totalItems).toBe(1);
+  });
+
+  it("removes one item", () => {
+    cart.addItem(coffee, storeA);
+    cart.addItem(tea, storeA);
+    cart.removeItem("p1", "store-a");
+
+    expect(cart.items.map((i) => i.productId)).toEqual(["p2"]);
+  });
+
+  it("keeps the cart when the item or store to remove is unknown", () => {
+    cart.addItem(coffee, storeA);
+    cart.removeItem("p1", "store-b");
+    cart.removeStoreItems("store-b");
+
+    expect(cart.items).toHaveLength(1);
+  });
+
+  it("clears every store", () => {
+    cart.addItem(coffee, storeA);
+    cart.addItem(tea, storeB);
+    cart.clearCart();
+
+    expect(cart.isEmpty).toBe(true);
+    expect(cart.totalPrice).toBe(0);
+  });
+
+  it("can clear an empty cart", () => {
+    cart.clearCart();
+
+    expect(cart.items).toEqual([]);
+  });
+
+  it("returns zero quantity for a product that is not in the cart", () => {
+    expect(cart.getQuantity("p1", "store-a")).toBe(0);
+  });
 });

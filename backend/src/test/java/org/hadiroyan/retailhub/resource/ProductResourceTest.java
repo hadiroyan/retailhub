@@ -20,6 +20,10 @@ import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.security.TestSecurity;
 import io.restassured.http.ContentType;
+import org.hadiroyan.retailhub.exception.NotFoundException;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 @QuarkusTest
 public class ProductResourceTest {
@@ -258,5 +262,108 @@ public class ProductResourceTest {
                 .delete("/api/v1/stores/" + storeId + "/products/" + productId)
                 .then()
                 .statusCode(401);
+    }
+
+    // List products (internal)
+    @Test
+    @TestSecurity(user = "staff@example.com", roles = "STAFF")
+    void should_list_products_internal_success_for_staff() {
+        ProductDetailResponse product = new ProductDetailResponse();
+        product.costPrice = BigDecimal.valueOf(12000);
+
+        when(currentUser.getUserId()).thenReturn(userId);
+        when(productService.listProductsInternal(storeId, userId, null, null, null, 0, 10))
+                .thenReturn(new PagedResponse<>(List.of(product), 0, 10, 1));
+
+        given()
+                .when()
+                .get("/api/v1/stores/" + storeId + "/products/internal")
+                .then()
+                .statusCode(200)
+                .body("data.content[0].costPrice", equalTo(12000));
+    }
+
+    @Test
+    void should_failed_list_products_internal_unauthorized() {
+        given()
+                .when()
+                .get("/api/v1/stores/" + storeId + "/products/internal")
+                .then()
+                .statusCode(401);
+
+        verifyNoInteractions(productService);
+    }
+
+    @Test
+    @TestSecurity(user = "customer@example.com", roles = "CUSTOMER")
+    void should_failed_list_products_internal_forbidden_for_customer() {
+        given()
+                .when()
+                .get("/api/v1/stores/" + storeId + "/products/internal")
+                .then()
+                .statusCode(403);
+
+        verifyNoInteractions(productService);
+    }
+
+    // Negative
+    @Test
+    void should_return_404_when_listing_products_of_unknown_store() {
+        when(productService.listProducts(storeId, null, null, null, 0, 10))
+                .thenThrow(new NotFoundException("Store not found"));
+
+        given()
+                .when()
+                .get("/api/v1/stores/" + storeId + "/products")
+                .then()
+                .statusCode(404);
+    }
+
+    @Test
+    void should_return_404_when_sku_not_found() {
+        when(productService.getProductBySku(storeId, "UNKNOWN"))
+                .thenThrow(new NotFoundException("Product not found"));
+
+        given()
+                .when()
+                .get("/api/v1/stores/" + storeId + "/products/UNKNOWN")
+                .then()
+                .statusCode(404)
+                .body("message", equalTo("Product not found"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{ \"name\": \"\", \"price\": 15000 }",
+            "{ \"name\": \"iPhone 15\" }",
+            "{ \"name\": \"iPhone 15\", \"price\": 0 }",
+            "{ \"name\": \"iPhone 15\", \"price\": 15000, \"stockQuantity\": -1 }",
+            "{ \"name\": \"iPhone 15\", \"price\": 15000, \"status\": \"UNKNOWN\" }" })
+    @TestSecurity(user = "11111111-1111-1111-1111-111111111111", roles = "OWNER")
+    void should_return_400_when_updating_product_with_invalid_data(String body) {
+        given()
+                .contentType(ContentType.JSON)
+                .body(body)
+                .when()
+                .put("/api/v1/stores/" + storeId + "/products/" + productId)
+                .then()
+                .statusCode(400);
+
+        verifyNoInteractions(productService);
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "PUT", "DELETE" })
+    @TestSecurity(user = "staff@example.com", roles = "STAFF")
+    void should_return_403_when_staff_changes_product(String method) {
+        given()
+                .contentType(ContentType.JSON)
+                .body("{ \"name\": \"iPhone 15\", \"price\": 15000 }")
+                .when()
+                .request(method, "/api/v1/stores/" + storeId + "/products/" + productId)
+                .then()
+                .statusCode(403);
+
+        verifyNoInteractions(productService);
     }
 }

@@ -6,6 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.never;
 
 import java.util.Optional;
 import java.util.Set;
@@ -33,6 +37,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import java.util.List;
+import org.hadiroyan.retailhub.dto.request.UpdateStoreRequest;
+import org.hadiroyan.retailhub.dto.response.PagedResponse;
 
 @ExtendWith(MockitoExtension.class)
 public class StoreServiceTest {
@@ -127,6 +134,8 @@ public class StoreServiceTest {
 
         assertThrows(NotFoundException.class,
                 () -> storeService.createStore("notfound@example.com", request));
+
+        verify(storeRepository, never()).persist(any(Store.class));
     }
 
     // Get store by slug
@@ -175,6 +184,8 @@ public class StoreServiceTest {
         assertThrows(ForbiddenException.class, () -> storeService.deleteStore(storeId,
                 anotherUser,
                 Set.of("OWNER")));
+
+        verify(storeRepository, never()).delete(any(Store.class));
     }
 
     // Update Status
@@ -209,5 +220,100 @@ public class StoreServiceTest {
                 ownerId,
                 Set.of("OWNER"),
                 request), "Only SUPER_ADMIN can suspend a store");
+
+        assertEquals(StoreStatus.ACTIVE.name(), mockStore.status);
+    }
+
+    // List stores
+    @Test
+    void should_list_all_stores_for_SUPER_ADMIN() {
+        when(storeRepository.findAllPaged(0, 10)).thenReturn(List.of(mockStore));
+        when(storeRepository.countAll()).thenReturn(1L);
+        when(storeMapper.toResponse(mockStore)).thenReturn(mockStoreResponse);
+
+        PagedResponse<StoreResponse> result = storeService.listsStores(ownerId, Set.of("SUPER_ADMIN"), 0, 10);
+
+        assertSame(mockStoreResponse, result.content.get(0));
+        assertEquals(1, result.totalElements);
+    }
+
+    @Test
+    void should_list_only_own_stores_for_OWNER() {
+        when(storeRepository.findByOwner(ownerId, 0, 10)).thenReturn(List.of(mockStore));
+        when(storeRepository.countByOwner(ownerId)).thenReturn(1L);
+        when(storeMapper.toResponse(mockStore)).thenReturn(mockStoreResponse);
+
+        PagedResponse<StoreResponse> result = storeService.listsStores(ownerId, Set.of("OWNER"), 0, 10);
+
+        assertEquals(1, result.content.size());
+        verify(storeRepository, never()).findAllPaged(anyInt(), anyInt());
+    }
+
+    @Test
+    void should_not_list_inactive_stores_for_anonymous_user() {
+        when(storeRepository.findAllActive(0, 10)).thenReturn(List.of());
+
+        PagedResponse<StoreResponse> result = storeService.listsStores(null, Set.of(), 0, 10);
+
+        assertTrue(result.content.isEmpty());
+        verify(storeRepository, never()).findAllPaged(anyInt(), anyInt());
+        verify(storeRepository, never()).findByOwner(any(), anyInt(), anyInt());
+    }
+
+    // Get store by slug, access
+    @Test
+    void should_hide_suspended_store_from_other_users() {
+        mockStore.status = StoreStatus.SUSPEND.name();
+        when(storeRepository.findBySlug("old-store")).thenReturn(Optional.of(mockStore));
+
+        assertThrows(NotFoundException.class,
+                () -> storeService.getStoreBySlug("old-store", UUID.randomUUID(), Set.of("CUSTOMER")));
+
+        verify(storeMapper, never()).toResponse(any(Store.class));
+    }
+
+    // Update store
+    @Test
+    void should_update_store_when_caller_is_the_owner() {
+        UpdateStoreRequest request = new UpdateStoreRequest();
+        request.name = "New Store";
+        request.phone = "0812";
+
+        when(storeRepository.findByIdOptional(storeId)).thenReturn(Optional.of(mockStore));
+        when(slugUtil.generateUniqueSlugForUpdate("New Store", storeId)).thenReturn("new-store");
+        when(storeMapper.toResponse(mockStore)).thenReturn(mockStoreResponse);
+
+        storeService.updateStore(storeId, ownerId, Set.of("OWNER"), request);
+
+        assertEquals("New Store", mockStore.name);
+        assertEquals("new-store", mockStore.slug);
+        assertEquals("0812", mockStore.phone);
+    }
+
+    @Test
+    void should_not_update_store_when_caller_is_not_the_owner() {
+        UpdateStoreRequest request = new UpdateStoreRequest();
+        request.name = "New Store";
+
+        when(storeRepository.findByIdOptional(storeId)).thenReturn(Optional.of(mockStore));
+
+        assertThrows(ForbiddenException.class,
+                () -> storeService.updateStore(storeId, UUID.randomUUID(), Set.of("OWNER"), request));
+
+        assertEquals("Old Store", mockStore.name);
+        assertEquals("old-store", mockStore.slug);
+    }
+
+    @Test
+    void should_not_update_status_when_caller_is_not_the_owner() {
+        UpdateStoreStatusRequest request = new UpdateStoreStatusRequest();
+        request.status = "CLOSED";
+
+        when(storeRepository.findByIdOptional(storeId)).thenReturn(Optional.of(mockStore));
+
+        assertThrows(ForbiddenException.class,
+                () -> storeService.updateStatus(storeId, UUID.randomUUID(), Set.of("OWNER"), request));
+
+        assertEquals(StoreStatus.ACTIVE.name(), mockStore.status);
     }
 }

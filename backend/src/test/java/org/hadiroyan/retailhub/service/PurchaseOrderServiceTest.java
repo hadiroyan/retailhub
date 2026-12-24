@@ -147,6 +147,8 @@ public class PurchaseOrderServiceTest {
 
         assertThrows(ForbiddenException.class,
                 () -> purchaseOrderService.createPurchaseOrder(storeId, userId, request));
+
+        verify(purchaseOrderRepository, never()).persist(any(PurchaseOrder.class));
     }
 
     @Test
@@ -238,6 +240,8 @@ public class PurchaseOrderServiceTest {
 
         assertThrows(BadRequestException.class,
                 () -> purchaseOrderService.updateStatus(storeId, orderId, userId, request));
+
+        assertEquals(PurchaseOrderStatus.RECEIVED.name(), mockOrder.status);
     }
 
     @Test
@@ -253,6 +257,8 @@ public class PurchaseOrderServiceTest {
 
         assertThrows(BadRequestException.class,
                 () -> purchaseOrderService.updateStatus(storeId, orderId, userId, request));
+
+        assertEquals(PurchaseOrderStatus.CANCELLED.name(), mockOrder.status);
     }
 
     // =========================================================================
@@ -279,5 +285,37 @@ public class PurchaseOrderServiceTest {
         item.unitPrice = product.price;
         item.subtotal = product.price.multiply(BigDecimal.valueOf(quantity));
         return item;
+    }
+
+    @Test
+    void should_not_list_purchase_orders_when_user_has_no_role_in_store() {
+        when(storeRepository.findByIdOptional(storeId)).thenReturn(Optional.of(mockStore));
+        when(userRoleRepository.userHasAnyRoleInStore(eq(userId), any(), eq(storeId))).thenReturn(false);
+
+        assertThrows(ForbiddenException.class,
+                () -> purchaseOrderService.listPurchaseOrders(storeId, userId, null, 0, 10));
+
+        verify(purchaseOrderRepository, never()).findByStore(any(), any(), anyInt(), anyInt());
+    }
+
+    // getPurchaseOrder()
+    @Test
+    void should_get_purchase_order_success() {
+        when(storeRepository.findByIdOptional(storeId)).thenReturn(Optional.of(mockStore));
+        when(userRoleRepository.userHasAnyRoleInStore(eq(userId), any(), eq(storeId))).thenReturn(true);
+        when(purchaseOrderRepository.findByIdAndStore(orderId, storeId)).thenReturn(Optional.of(mockOrder));
+        when(purchaseOrderMapper.toResponse(mockOrder)).thenReturn(mockResponse);
+
+        assertSame(mockResponse, purchaseOrderService.getPurchaseOrder(storeId, orderId, userId));
+    }
+
+    @Test
+    void should_not_get_purchase_order_of_another_store() {
+        when(storeRepository.findByIdOptional(storeId)).thenReturn(Optional.of(mockStore));
+        when(userRoleRepository.userHasAnyRoleInStore(eq(userId), any(), eq(storeId))).thenReturn(true);
+        when(purchaseOrderRepository.findByIdAndStore(orderId, storeId)).thenReturn(Optional.empty());
+
+        assertThrows(NotFoundException.class,
+                () -> purchaseOrderService.getPurchaseOrder(storeId, orderId, userId));
     }
 }

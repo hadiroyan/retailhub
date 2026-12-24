@@ -18,6 +18,9 @@ import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.security.TestSecurity;
 import io.restassured.http.ContentType;
+import org.hadiroyan.retailhub.exception.NotFoundException;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 @QuarkusTest
 public class SupplierResourceTest {
@@ -178,5 +181,61 @@ public class SupplierResourceTest {
                 .delete("/api/v1/stores/" + storeId + "/suppliers/" + supplierId)
                 .then()
                 .statusCode(403);
+    }
+
+    // Negative
+    @Test
+    @TestSecurity(user = "owner@test.com", roles = "OWNER")
+    void should_return_404_when_supplier_not_found() {
+        when(currentUser.getUserId()).thenReturn(userId);
+        when(supplierService.getSupplier(storeId, supplierId, userId))
+                .thenThrow(new NotFoundException("Supplier not found"));
+
+        given()
+                .when()
+                .get("/api/v1/stores/" + storeId + "/suppliers/" + supplierId)
+                .then()
+                .statusCode(404);
+    }
+
+    @Test
+    @TestSecurity(user = "staff@test.com", roles = "STAFF")
+    void should_failed_get_supplier_forbidden_for_staff() {
+        given()
+                .when()
+                .get("/api/v1/stores/" + storeId + "/suppliers/" + supplierId)
+                .then()
+                .statusCode(403);
+
+        verifyNoInteractions(supplierService);
+    }
+
+    @Test
+    @TestSecurity(user = "manager@test.com", roles = "MANAGER")
+    void should_failed_update_supplier_forbidden_for_manager() {
+        given()
+                .contentType(ContentType.JSON)
+                .body("{ \"name\": \"Updated Supplier\" }")
+                .when()
+                .put("/api/v1/stores/" + storeId + "/suppliers/" + supplierId)
+                .then()
+                .statusCode(403);
+
+        verifyNoInteractions(supplierService);
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "POST, ''", "PUT, /bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb" })
+    @TestSecurity(user = "owner@test.com", roles = "OWNER")
+    void should_return_400_when_supplier_data_is_invalid(String method, String path) {
+        given()
+                .contentType(ContentType.JSON)
+                .body("{ \"name\": \"PT Sumber\", \"email\": \"not-an-email\" }")
+                .when()
+                .request(method, "/api/v1/stores/" + storeId + "/suppliers" + path)
+                .then()
+                .statusCode(400);
+
+        verifyNoInteractions(supplierService);
     }
 }

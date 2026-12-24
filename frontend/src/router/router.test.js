@@ -1,0 +1,72 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { api } from "../test/mocks";
+import { ok, rejection, resetPage } from "../test/page";
+import router from "./index";
+
+vi.mock("../services/api", async () => (await import("../test/mocks")).apiModule);
+
+const open = async (path, user) => {
+  if (user) api.get.mockResolvedValue(ok(user));
+  else api.get.mockRejectedValue(rejection("Unauthorized", 401));
+  await router.push(path);
+  return router.currentRoute.value;
+};
+
+describe("router guard", () => {
+  beforeEach(async () => {
+    resetPage();
+    window.scrollTo = vi.fn();
+    await open("/404");
+    resetPage();
+  });
+
+  it.each(["/", "/explore", "/stores/toko-a", "/cart", "/login"])("lets a guest open %s", async (path) => {
+    expect((await open(path)).path).toBe(path);
+  });
+
+  it.each(["/profile", "/checkout", "/orders", "/dashboard/owner", "/dashboard/admin", "/dashboard/store/s1"])(
+    "sends a guest from %s to login and remembers the page",
+    async (path) => {
+      const current = await open(path);
+
+      expect(current.name).toBe("login");
+      expect(current.query.redirect).toBe(path);
+    },
+  );
+
+  it.each([
+    ["OWNER", "/dashboard/owner/stores/create", "Create Store - RetailHub"],
+    ["CUSTOMER", "/checkout", "Checkout - RetailHub"],
+    ["SUPER_ADMIN", "/dashboard/admin", "Admin Dashboard - RetailHub"],
+    ["STAFF", "/dashboard/store/s1/products", "Products - RetailHub"],
+    ["MANAGER", "/dashboard/store/s1/employees", "Employees - RetailHub"],
+  ])("lets %s open %s", async (role, path, title) => {
+    expect((await open(path, { roles: [role] })).path).toBe(path);
+    expect(document.title).toBe(title);
+  });
+
+  it.each([
+    ["CUSTOMER", "/dashboard/owner"],
+    ["CUSTOMER", "/dashboard/admin"],
+    ["OWNER", "/checkout"],
+    ["OWNER", "/dashboard/admin"],
+    ["STAFF", "/dashboard/store/s1/employees"],
+    ["STAFF", "/dashboard/owner/stores/s1/settings"],
+    ["SUPER_ADMIN", "/orders"],
+  ])("does not let %s open %s", async (role, path) => {
+    expect((await open(path, { roles: [role] })).name).toBe("forbidden");
+  });
+
+  it.each([
+    [{ roles: ["OWNER"] }, "/dashboard/owner"],
+    [{ roles: ["CUSTOMER"] }, "/dashboard/customer"],
+    [{ roles: ["SUPER_ADMIN"] }, "/dashboard/admin"],
+    [{ roles: ["STAFF"], assignedStore: { id: "s1" } }, "/dashboard/store/s1"],
+  ])("sends the logged in user %o from login to %s", async (user, dashboard) => {
+    expect((await open("/login", user)).path).toBe(dashboard);
+  });
+
+  it("shows the not found page for an unknown address", async () => {
+    expect((await open("/unknown/page")).name).toBe("not-found");
+  });
+});

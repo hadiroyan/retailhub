@@ -19,6 +19,9 @@ import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.security.TestSecurity;
 import io.restassured.http.ContentType;
+import org.hadiroyan.retailhub.exception.NotFoundException;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 @QuarkusTest
 public class PurchaseOrderResourceTest {
@@ -233,5 +236,61 @@ public class PurchaseOrderResourceTest {
                 .patch("/api/v1/stores/" + storeId + "/purchase-orders/" + orderId + "/status")
                 .then()
                 .statusCode(403);
+    }
+
+    // Negative
+    @Test
+    @TestSecurity(user = "owner@test.com", roles = "OWNER")
+    void should_return_400_when_purchase_order_has_no_items() {
+        given()
+                .contentType(ContentType.JSON)
+                .body("{ \"supplierId\": \"" + supplierId + "\", \"items\": [] }")
+                .when()
+                .post("/api/v1/stores/" + storeId + "/purchase-orders")
+                .then()
+                .statusCode(400);
+
+        verifyNoInteractions(purchaseOrderService);
+    }
+
+    @Test
+    @TestSecurity(user = "owner@test.com", roles = "OWNER")
+    void should_return_400_when_purchase_order_status_is_unknown() {
+        given()
+                .contentType(ContentType.JSON)
+                .body("{ \"status\": \"UNKNOWN\" }")
+                .when()
+                .patch("/api/v1/stores/" + storeId + "/purchase-orders/" + orderId + "/status")
+                .then()
+                .statusCode(400);
+
+        verifyNoInteractions(purchaseOrderService);
+    }
+
+    @Test
+    @TestSecurity(user = "owner@test.com", roles = "OWNER")
+    void should_return_404_when_purchase_order_not_found() {
+        when(currentUser.getUserId()).thenReturn(userId);
+        when(purchaseOrderService.getPurchaseOrder(storeId, orderId, userId))
+                .thenThrow(new NotFoundException("Purchase order not found"));
+
+        given()
+                .when()
+                .get("/api/v1/stores/" + storeId + "/purchase-orders/" + orderId)
+                .then()
+                .statusCode(404);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "", "/cccccccc-cccc-cccc-cccc-cccccccccccc" })
+    @TestSecurity(user = "customer@test.com", roles = "CUSTOMER")
+    void should_return_403_when_customer_reads_purchase_orders(String path) {
+        given()
+                .when()
+                .get("/api/v1/stores/" + storeId + "/purchase-orders" + path)
+                .then()
+                .statusCode(403);
+
+        verifyNoInteractions(purchaseOrderService);
     }
 }

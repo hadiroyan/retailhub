@@ -1,0 +1,286 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { flushPromises } from "@vue/test-utils";
+import { api, router } from "../../test/mocks";
+import {
+  allowStrayQuote, answerGet, click, field, findButtons, loginAs, mountPage, ok, pageOf, rejection,
+  resetPage, textOf,
+} from "../../test/page";
+import { useCartStore } from "../../stores/cartStore";
+import CartPage from "./CartPage.vue";
+import CheckoutPage from "./CheckoutPage.vue";
+import ExplorePage from "./ExplorePage.vue";
+import OrderHistoryPage from "./OrderHistoryPage.vue";
+import ProductDetailPage from "./ProductDetailPage.vue";
+import StoreDetailPage from "./StoreDetailPage.vue";
+
+vi.mock("../../services/api", async () => (await import("../../test/mocks")).apiModule);
+vi.mock("vue-router", async () => (await import("../../test/mocks")).vueRouterModule);
+
+const storeA = { id: "s1", name: "Toko A", slug: "toko-a", status: "ACTIVE" };
+const storeB = { id: "s2", name: "Toko B", slug: "toko-b" };
+const shoes = { id: "p1", sku: "SHOE", name: "Sepatu", price: 10000, stockQuantity: 5, imageUrls: [], store: storeA };
+const hat = { id: "p2", sku: "HAT", name: "Topi", price: 5000, store: storeB };
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  resetPage("CUSTOMER");
+});
+afterEach(() => vi.useRealTimers());
+
+const search = async (wrapper, text) => {
+  await field(wrapper, "Search products...").setValue(text);
+  vi.advanceTimersByTime(400);
+  await flushPromises();
+};
+
+describe("CartPage", () => {
+  it("shows both stores and opens checkout", async () => {
+    useCartStore().addItem(shoes, storeA);
+    useCartStore().addItem(hat, storeB);
+    const wrapper = await mountPage(CartPage);
+    expect(textOf(wrapper)).toContain("Rp 15.000,00");
+
+    await click(wrapper, "Proceed to Checkout");
+
+    expect(router.push).toHaveBeenCalledWith({ name: "checkout" });
+  });
+
+  it("removes one item and leaves the other store", async () => {
+    const cart = useCartStore();
+    cart.addItem(shoes, storeA);
+    cart.addItem(hat, storeB);
+    const wrapper = await mountPage(CartPage);
+
+    await click(wrapper, "Remove");
+
+    expect(cart.items.map((i) => i.name)).toEqual(["Sepatu"]);
+  });
+
+  it("sends a guest to login, not to checkout", async () => {
+    loginAs(null);
+    useCartStore().addItem(shoes, storeA);
+    const wrapper = await mountPage(CartPage);
+    expect(findButtons(wrapper, "Proceed to Checkout")).toHaveLength(0);
+
+    await click(wrapper, "Login to Checkout");
+
+    expect(router.push).toHaveBeenCalledExactlyOnceWith({ name: "login" });
+  });
+
+  it("offers no checkout for an empty cart", async () => {
+    const wrapper = await mountPage(CartPage);
+
+    expect(wrapper.text()).toContain("Your cart is empty");
+    expect(findButtons(wrapper, "Proceed to Checkout")).toHaveLength(0);
+  });
+});
+
+describe("CheckoutPage", () => {
+  beforeEach(() => {
+    loginAs("CUSTOMER", { phone: "0812", address: "Jakarta" });
+    useCartStore().addItem(shoes, storeA);
+  });
+
+  it("creates one order per store, empties the cart and opens the orders", async () => {
+    useCartStore().addItem(hat, storeB);
+    api.post.mockResolvedValue(ok({ id: "o1" }));
+    const wrapper = await mountPage(CheckoutPage);
+
+    await click(wrapper, "Place Order");
+    vi.advanceTimersByTime(2000);
+
+    const recipient = { recipientName: "Budi", phone: "0812", shippingAddress: "Jakarta", notes: undefined };
+    expect(api.post.mock.calls).toEqual([
+      ["/api/v1/orders", { ...recipient, storeId: "s1", items: [{ productId: "p1", quantity: 1 }] }],
+      ["/api/v1/orders", { ...recipient, storeId: "s2", items: [{ productId: "p2", quantity: 1 }] }],
+    ]);
+    expect(useCartStore().isEmpty).toBe(true);
+    expect(router.push).toHaveBeenCalledWith({ name: "order-history" });
+  });
+
+  it("keeps the cart and shows the message when the order is rejected", async () => {
+    api.post.mockRejectedValue(rejection("Insufficient stock"));
+    const wrapper = await mountPage(CheckoutPage);
+
+    await click(wrapper, "Place Order");
+    vi.advanceTimersByTime(2000);
+
+    expect(wrapper.text()).toContain("Insufficient stock");
+    expect(useCartStore().totalItems).toBe(1);
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it("does not send an order without a phone number", async () => {
+    const wrapper = await mountPage(CheckoutPage);
+
+    await field(wrapper, "e.g. 08123456789").setValue(" ");
+    await click(wrapper, "Place Order");
+
+    expect(wrapper.text()).toContain("Phone is required");
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it("does not allow an order with an incomplete profile", async () => {
+    loginAs("CUSTOMER", { phone: null, address: null });
+    const wrapper = await mountPage(CheckoutPage);
+
+    expect(findButtons(wrapper, "Place Order")[0].element.disabled).toBe(true);
+    await click(wrapper, "Update Profile");
+
+    expect(router.push).toHaveBeenCalledWith({ name: "profile" });
+  });
+});
+
+describe("ExplorePage", () => {
+  const url = "/api/v1/products";
+
+  it("shows, searches and adds products to the cart", async () => {
+    answerGet({ [url]: pageOf([shoes]) });
+    const wrapper = await mountPage(ExplorePage);
+    expect(wrapper.text()).toContain("Sepatu");
+
+    await search(wrapper, "sepatu");
+    expect(api.get).toHaveBeenLastCalledWith(url, {
+      params: { page: 0, size: 20, name: "sepatu", sortByPrice: undefined },
+    });
+    await click(wrapper, "Add");
+
+    expect(useCartStore().getQuantity("p1", "s1")).toBe(1);
+  });
+
+  it("opens the next page and stops at the last page", async () => {
+    answerGet({ [url]: pageOf([shoes], 40) });
+    const wrapper = await mountPage(ExplorePage);
+    const [previous, next] = wrapper.findAll("button").slice(-2);
+    expect(previous.element.disabled).toBe(true);
+
+    await next.trigger("click");
+    await flushPromises();
+
+    expect(api.get.mock.lastCall[1].params.page).toBe(1);
+    expect(wrapper.findAll("button").at(-1).element.disabled).toBe(true);
+  });
+
+  it("shows the error when loading fails", async () => {
+    api.get.mockRejectedValue(rejection("Server error", 500));
+
+    expect((await mountPage(ExplorePage)).text()).toContain("Server error");
+  });
+
+  it("does not let a guest add to the cart", async () => {
+    loginAs(null);
+    answerGet({ [url]: pageOf([shoes]) });
+    const wrapper = await mountPage(ExplorePage);
+
+    expect(findButtons(wrapper, "Login")[0].element.disabled).toBe(true);
+    expect(findButtons(wrapper, "Add")).toHaveLength(0);
+  });
+});
+
+describe("StoreDetailPage", () => {
+  const storeUrl = "/api/v1/stores/toko-a";
+  const productsUrl = "/api/v1/stores/s1/products";
+
+  beforeEach(() => {
+    resetPage("CUSTOMER", { slug: "toko-a" });
+    allowStrayQuote();
+  });
+
+  it("shows the store, searches its products and adds one to the cart", async () => {
+    answerGet({ [storeUrl]: storeA, [productsUrl]: pageOf([{ ...shoes, store: undefined }]) });
+    const wrapper = await mountPage(StoreDetailPage);
+    expect(wrapper.text()).toContain("Toko A");
+
+    await search(wrapper, "sepatu");
+    expect(api.get).toHaveBeenLastCalledWith(productsUrl, { params: { page: 0, size: 20, name: "sepatu" } });
+    await click(wrapper, "Add");
+
+    expect(useCartStore().items[0]).toMatchObject({ productId: "p1", storeId: "s1", quantity: 1 });
+  });
+
+  it("does not ask for products when the store does not exist", async () => {
+    api.get.mockRejectedValue(rejection("Store not found", 404));
+    const wrapper = await mountPage(StoreDetailPage);
+
+    expect(wrapper.text()).toContain("Store not found");
+    expect(api.get).toHaveBeenCalledTimes(1);
+    await click(wrapper, "Back to Explore");
+
+    expect(router.push).toHaveBeenCalledWith({ name: "explore" });
+  });
+});
+
+describe("ProductDetailPage", () => {
+  const storeUrl = "/api/v1/stores/toko-a";
+  const productUrl = "/api/v1/stores/s1/products/SHOE";
+
+  beforeEach(() => resetPage("CUSTOMER", { storeSlug: "toko-a", sku: "SHOE" }));
+
+  const addButton = (wrapper) => wrapper.findAll("button").find((b) => /add to cart/i.test(b.text()));
+
+  it("shows the product and adds it to the cart", async () => {
+    answerGet({ [storeUrl]: storeA, [productUrl]: shoes });
+    const wrapper = await mountPage(ProductDetailPage);
+    expect(textOf(wrapper)).toContain("5 available");
+
+    await addButton(wrapper).trigger("click");
+
+    expect(useCartStore().getQuantity("p1", "s1")).toBe(1);
+  });
+
+  it("cannot be added when out of stock", async () => {
+    answerGet({ [storeUrl]: storeA, [productUrl]: { ...shoes, stockQuantity: 0 } });
+    const wrapper = await mountPage(ProductDetailPage);
+
+    expect(findButtons(wrapper, "Out of Stock")[0].element.disabled).toBe(true);
+    expect(addButton(wrapper)).toBeUndefined();
+  });
+
+  it("shows no product when it is not found", async () => {
+    answerGet({ [storeUrl]: storeA });
+    const wrapper = await mountPage(ProductDetailPage);
+
+    expect(wrapper.text()).not.toContain("Sepatu");
+    await click(wrapper, "Go back");
+
+    expect(router.back).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("OrderHistoryPage", () => {
+  const url = "/api/v1/orders";
+  const order = (id, status) => ({
+    id, status, orderNumber: `ORD-${id}`, createdAt: "2026-08-17T10:00:00", totalAmount: 10000, store: storeA, items: [],
+  });
+
+  it("shows the orders and cancels one", async () => {
+    answerGet({ [url]: pageOf([order("1", "PENDING")]) });
+    api.delete.mockResolvedValue(ok(order("1", "CANCELLED")));
+    const wrapper = await mountPage(OrderHistoryPage);
+    expect(wrapper.text()).toContain("ORD-1");
+
+    await click(wrapper, "Cancel");
+    await click(wrapper, "Delete");
+
+    expect(api.delete).toHaveBeenCalledExactlyOnceWith("/api/v1/orders/1");
+    expect(wrapper.text()).toContain("CANCELLED");
+  });
+
+  it("does not offer cancel for a shipped or delivered order", async () => {
+    answerGet({ [url]: pageOf([order("1", "SHIPPED"), order("2", "DELIVERED")]) });
+
+    expect(findButtons(await mountPage(OrderHistoryPage), "Cancel")).toHaveLength(0);
+  });
+
+  it("shows the message when the server refuses to cancel", async () => {
+    answerGet({ [url]: pageOf([order("1", "PENDING")]) });
+    api.delete.mockRejectedValue(rejection("Order cannot be cancelled"));
+    const wrapper = await mountPage(OrderHistoryPage);
+
+    await click(wrapper, "Cancel");
+    await click(wrapper, "Delete");
+
+    expect(wrapper.text()).toContain("Order cannot be cancelled");
+    expect(wrapper.text()).not.toContain("CANCELLED");
+  });
+});

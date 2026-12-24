@@ -1,0 +1,658 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { flushPromises } from "@vue/test-utils";
+import { api, router } from "../../test/mocks";
+import {
+  allowStrayQuote, allowUncaughtRejection, answerGet, click, field, findButtons, mountPage, ok, pageOf, rejection,
+  resetPage, submit, textOf,
+} from "../../test/page";
+import { useStoreStore } from "../../stores/storeStore";
+import CategoryListPage from "./CategoryListPage.vue";
+import CreateStorePage from "./CreateStorePage.vue";
+import EditStorePage from "./EditStorePage.vue";
+import EmployeeListPage from "./EmployeeListPage.vue";
+import ProductListPage from "./ProductListPage.vue";
+import PurchaseOrderListPage from "./PurchaseOrderListPage.vue";
+import StoreDashboardPage from "./StoreDashboardPage.vue";
+import StoreOrderListPage from "./StoreOrderListPage.vue";
+import StoreSettingPage from "./StoreSettingPage.vue";
+import SupplierListPage from "./SupplierListPage.vue";
+
+vi.mock("../../services/api", async () => (await import("../../test/mocks")).apiModule);
+vi.mock("vue-router", async () => (await import("../../test/mocks")).vueRouterModule);
+
+const S = "/api/v1/stores/s1";
+const createdAt = "2026-08-17T10:00:00";
+const store = { id: "s1", name: "Toko A", slug: "toko-a", status: "ACTIVE", address: "Jakarta", phone: "0812", email: "a@mail.com" };
+const supplier = { id: "x1", name: "PT Maju", contactPerson: "Sari", phone: "0812", email: null, address: null, notes: null };
+const category = { id: "c1", name: "Sepatu", slug: "sepatu", productCount: 2, children: [{ id: "c2", name: "Sandal", slug: "sandal" }] };
+const employee = { id: "u1", fullName: "Rina", email: "rina@mail.com", role: "STAFF" };
+const product = {
+  id: "p1", sku: "SHOE", name: "Boots", price: 10000, stockQuantity: 5, minStockLevel: 2, status: "ACTIVE",
+  category: { id: "c1", name: "Sepatu" }, imageUrls: [{ publicId: "products/a", url: "https://cdn.test/a.png" }],
+};
+const order = { id: "o1", orderNumber: "ORD-1", createdAt, status: "PENDING", totalAmount: 10000, recipientName: "Budi", items: [] };
+const purchaseOrder = { id: "po1", orderNumber: "PO-1", createdAt, status: "PENDING", totalAmount: 5000, supplier, items: [] };
+
+const urls = {
+  suppliers: `${S}/suppliers`,
+  categories: `${S}/categories`,
+  employees: `${S}/employees`,
+  products: `${S}/products/internal`,
+  orders: `${S}/orders`,
+  purchaseOrders: `${S}/purchase-orders`,
+};
+const answers = (changes = {}) => ({
+  [urls.suppliers]: pageOf([supplier]),
+  [urls.categories]: pageOf([category]),
+  [urls.employees]: pageOf([employee]),
+  [urls.products]: pageOf([product]),
+  [urls.orders]: pageOf([order]),
+  [urls.purchaseOrders]: pageOf([purchaseOrder]),
+  ...changes,
+});
+
+const start = (role = "OWNER", params = { storeId: "s1" }) => {
+  resetPage(role, params);
+  allowStrayQuote();
+  answerGet(answers());
+};
+
+beforeEach(() => start());
+
+describe.each([
+  // name, page, list URL, visible text, a role without write access, write buttons
+  ["SupplierListPage", SupplierListPage, urls.suppliers, "PT Maju", "MANAGER", ["Add Supplier", "Edit", "Delete"]],
+  ["CategoryListPage", CategoryListPage, urls.categories, "Sandal", "STAFF", ["Add Category", "Add subcategory", "Edit", "Delete"]],
+  ["EmployeeListPage", EmployeeListPage, urls.employees, "Rina", "MANAGER", ["Add Employee", "Edit role", "Remove employee"]],
+  ["ProductListPage", ProductListPage, urls.products, "Boots", "CUSTOMER", ["Add Product", "Manage Images", "Edit", "Delete"]],
+  ["StoreOrderListPage", StoreOrderListPage, urls.orders, "ORD-1", "STAFF", ["Update status"]],
+  ["PurchaseOrderListPage", PurchaseOrderListPage, urls.purchaseOrders, "PO-1", "STAFF", ["Create PO", "Update status"]],
+])("%s list", (_, page, url, text, readOnlyRole, writeButtons) => {
+  const pageNumbers = () => api.get.mock.calls.filter(([u]) => u === url).map(([, config]) => config.params.page);
+
+  it("shows the data and the write buttons to an owner", async () => {
+    const wrapper = await mountPage(page);
+
+    expect(wrapper.text()).toContain(text);
+    for (const label of writeButtons) expect(findButtons(wrapper, label), label).not.toHaveLength(0);
+  });
+
+  it(`hides the write buttons from ${readOnlyRole}`, async () => {
+    start(readOnlyRole);
+    const wrapper = await mountPage(page);
+
+    expect(wrapper.text()).toContain(text);
+    for (const label of writeButtons) expect(findButtons(wrapper, label), label).toHaveLength(0);
+  });
+
+  it("opens the next page and cannot go past the last page", async () => {
+    const [item] = answers()[url].content;
+    answerGet(answers({ [url]: pageOf([item], 20) }));
+    const wrapper = await mountPage(page);
+    const [previous, next] = wrapper.findAll("button").slice(-2);
+    expect(previous.element.disabled).toBe(true);
+
+    await next.trigger("click");
+    await flushPromises();
+
+    expect(pageNumbers()).toEqual([0, 1]);
+    expect(wrapper.findAll("button").at(-1).element.disabled).toBe(true);
+  });
+
+  it("shows the error in place of the list when loading fails", async () => {
+    api.get.mockRejectedValue(rejection("Access denied", 403));
+    const wrapper = await mountPage(page);
+
+    expect(wrapper.text()).toContain("Access denied");
+    expect(wrapper.text()).not.toContain(text);
+  });
+});
+
+describe.each([
+  ["SupplierListPage", SupplierListPage, "Delete", `${S}/suppliers/x1`, "PT Maju"],
+  ["CategoryListPage", CategoryListPage, "Delete", `${S}/categories/c2`, "Sepatu"],
+  ["EmployeeListPage", EmployeeListPage, "Remove employee", `${S}/employees/u1`, "Rina"],
+  ["ProductListPage", ProductListPage, "Delete", `${S}/products/p1`, "Boots"],
+])("%s delete", (_, page, label, url, text) => {
+  it("deletes only after confirmation", async () => {
+    api.delete.mockResolvedValue(ok(null));
+    const wrapper = await mountPage(page);
+
+    await click(wrapper, label);
+    expect(api.delete).not.toHaveBeenCalled();
+    await click(wrapper, "Delete");
+
+    expect(api.delete).toHaveBeenCalledExactlyOnceWith(url);
+  });
+
+  it("keeps the data when the user cancels", async () => {
+    const wrapper = await mountPage(page);
+
+    await click(wrapper, label);
+    await click(wrapper, "Cancel");
+
+    expect(api.delete).not.toHaveBeenCalled();
+    expect(wrapper.text()).toContain(text);
+  });
+
+  it("shows the message when the server refuses", async () => {
+    api.delete.mockRejectedValue(rejection("Still in use"));
+    const wrapper = await mountPage(page, allowUncaughtRejection);
+
+    await click(wrapper, label);
+    await click(wrapper, "Delete");
+
+    expect(wrapper.text()).toContain("Still in use");
+  });
+});
+
+describe("SupplierListPage form", () => {
+  const name = "e.g. PT Supplier ABC";
+
+  it("creates a supplier without the empty fields", async () => {
+    api.post.mockResolvedValue(ok(supplier));
+    const wrapper = await mountPage(SupplierListPage);
+
+    await click(wrapper, "Add Supplier");
+    await field(wrapper, name).setValue("PT Maju");
+    await field(wrapper, "08123456789").setValue("0812");
+    await click(wrapper, "Add Supplier");
+
+    expect(api.post).toHaveBeenCalledExactlyOnceWith(urls.suppliers, { name: "PT Maju", phone: "0812" });
+    expect(field(wrapper, name).exists()).toBe(false);
+  });
+
+  it("updates the chosen supplier", async () => {
+    api.put.mockResolvedValue(ok(supplier));
+    const wrapper = await mountPage(SupplierListPage);
+
+    await click(wrapper, "Edit");
+    await field(wrapper, name).setValue("PT Jaya");
+    await click(wrapper, "Save Changes");
+
+    expect(api.put).toHaveBeenCalledExactlyOnceWith(`${S}/suppliers/x1`, {
+      name: "PT Jaya",
+      contactPerson: "Sari",
+      phone: "0812",
+    });
+  });
+
+  it("does not send an empty name", async () => {
+    const wrapper = await mountPage(SupplierListPage);
+
+    await click(wrapper, "Add Supplier");
+    await click(wrapper, "Add Supplier");
+
+    expect(wrapper.text()).toContain("Supplier name is required");
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it("keeps the form open when the server rejects it", async () => {
+    api.post.mockRejectedValue(rejection("Supplier already exists", 409));
+    const wrapper = await mountPage(SupplierListPage);
+
+    await click(wrapper, "Add Supplier");
+    await field(wrapper, name).setValue("PT Maju");
+    await click(wrapper, "Add Supplier");
+
+    expect(wrapper.text()).toContain("Supplier already exists");
+    expect(field(wrapper, name).element.value).toBe("PT Maju");
+  });
+});
+
+describe("CategoryListPage form", () => {
+  const name = "e.g. Electronics";
+
+  it("creates a subcategory under its parent", async () => {
+    api.post.mockResolvedValue(ok({ id: "c3", name: "Kets", slug: "kets" }));
+    const wrapper = await mountPage(CategoryListPage);
+
+    await click(wrapper, "Add subcategory");
+    await field(wrapper, name).setValue("Kets");
+    await click(wrapper, "Add Category");
+
+    expect(api.post).toHaveBeenCalledExactlyOnceWith(urls.categories, { name: "Kets", description: "", parentId: "c1" });
+  });
+
+  it("keeps the parent when a subcategory is edited", async () => {
+    api.put.mockResolvedValue(ok(category));
+    const wrapper = await mountPage(CategoryListPage);
+
+    await click(wrapper, "Edit");
+    await field(wrapper, name).setValue("Sandal Pria");
+    await click(wrapper, "Save Changes");
+
+    expect(api.put).toHaveBeenCalledExactlyOnceWith(`${S}/categories/c2`, {
+      name: "Sandal Pria",
+      description: "",
+      parentId: "c1",
+    });
+  });
+
+  it("does not send an empty name", async () => {
+    const wrapper = await mountPage(CategoryListPage);
+
+    await click(wrapper, "Add Category");
+    await click(wrapper, "Add Category");
+
+    expect(wrapper.text()).toContain("Category name is required");
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it("keeps the form open when the server rejects it", async () => {
+    api.post.mockRejectedValue(rejection("Category already exists", 409));
+    const wrapper = await mountPage(CategoryListPage);
+
+    await click(wrapper, "Add Category");
+    await field(wrapper, name).setValue("Sepatu");
+    await click(wrapper, "Add Category");
+
+    expect(wrapper.text()).toContain("Category already exists");
+    expect(field(wrapper, name).exists()).toBe(true);
+  });
+});
+
+describe("EmployeeListPage form", () => {
+  const fill = async (wrapper, role) => {
+    await click(wrapper, "Add Employee");
+    await field(wrapper, "John Doe").setValue("Dodi");
+    await field(wrapper, "employee@example.com").setValue("dodi@mail.com");
+    await field(wrapper, "Min 8 characters").setValue("password123");
+    if (role) await wrapper.find("select").setValue(role);
+    await click(wrapper, "Add Employee");
+  };
+
+  it("creates an employee", async () => {
+    api.post.mockResolvedValue(ok({ ...employee, id: "u2", fullName: "Dodi" }));
+    const wrapper = await mountPage(EmployeeListPage);
+
+    await fill(wrapper, "MANAGER");
+
+    expect(api.post).toHaveBeenCalledExactlyOnceWith(urls.employees, {
+      fullName: "Dodi",
+      email: "dodi@mail.com",
+      password: "password123",
+      role: "MANAGER",
+    });
+    expect(wrapper.text()).toContain("Dodi");
+  });
+
+  it("does not send an employee without a role", async () => {
+    const wrapper = await mountPage(EmployeeListPage);
+
+    await fill(wrapper, null);
+
+    expect(wrapper.text()).toContain("All fields are required");
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it("does not let an admin choose the admin role", async () => {
+    start("ADMIN");
+    const wrapper = await mountPage(EmployeeListPage);
+
+    await click(wrapper, "Edit role");
+
+    expect(wrapper.findAll("option").map((o) => o.element.value)).toEqual(["MANAGER", "STAFF"]);
+  });
+
+  it("changes the role", async () => {
+    api.put.mockResolvedValue(ok({ ...employee, role: "MANAGER" }));
+    const wrapper = await mountPage(EmployeeListPage);
+
+    await click(wrapper, "Edit role");
+    await wrapper.find("select").setValue("MANAGER");
+    await click(wrapper, "Save");
+
+    expect(api.put).toHaveBeenCalledExactlyOnceWith(`${S}/employees/u1`, { role: "MANAGER" });
+  });
+
+  it("keeps the old role when the server rejects the change", async () => {
+    api.put.mockRejectedValue(rejection("Role change not allowed", 403));
+    const wrapper = await mountPage(EmployeeListPage);
+
+    await click(wrapper, "Edit role");
+    await click(wrapper, "Save");
+
+    expect(wrapper.text()).toContain("Role change not allowed");
+    expect(useStoreStore().employees).toEqual([employee]);
+  });
+});
+
+describe("ProductListPage form and images", () => {
+  it("creates a product", async () => {
+    api.post.mockResolvedValue(ok(product));
+    const wrapper = await mountPage(ProductListPage);
+
+    await click(wrapper, "Add Product");
+    await field(wrapper, "e.g. PROD-001").setValue("SHOE");
+    await field(wrapper, "Product name").setValue("Boots");
+    await field(wrapper, "0").setValue("10000");
+    await click(wrapper, "Add Product");
+
+    expect(api.post).toHaveBeenCalledExactlyOnceWith(`${S}/products`, {
+      sku: "SHOE", name: "Boots", description: "", price: 10000, stockQuantity: 0, minStockLevel: 10, status: "ACTIVE",
+    });
+  });
+
+  it.each([
+    ["", "Boots", "10000", "SKU is required"],
+    ["SHOE", " ", "10000", "Name and price are required"],
+    ["SHOE", "Boots", "", "Name and price are required"],
+  ])("does not send sku '%s', name '%s', price '%s'", async (sku, name, price, message) => {
+    const wrapper = await mountPage(ProductListPage);
+
+    await click(wrapper, "Add Product");
+    await field(wrapper, "e.g. PROD-001").setValue(sku);
+    await field(wrapper, "Product name").setValue(name);
+    await field(wrapper, "0").setValue(price);
+    await click(wrapper, "Add Product");
+
+    expect(wrapper.text()).toContain(message);
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it("keeps the form open when the server rejects an update", async () => {
+    api.put.mockRejectedValue(rejection("Category not found", 404));
+    const wrapper = await mountPage(ProductListPage);
+
+    await click(wrapper, "Edit");
+    await click(wrapper, "Save Changes");
+
+    expect(api.put.mock.lastCall[0]).toBe(`${S}/products/p1`);
+    expect(wrapper.text()).toContain("Category not found");
+    expect(useStoreStore().products).toEqual([product]);
+  });
+
+  it("uploads the chosen image", async () => {
+    api.post.mockResolvedValue(ok(product));
+    const wrapper = await mountPage(ProductListPage);
+    const file = new File(["image"], "a.png", { type: "image/png" });
+
+    await click(wrapper, "Manage Images");
+    const input = wrapper.find('input[type="file"]');
+    Object.defineProperty(input.element, "files", { value: [file] });
+    await input.trigger("change");
+    await click(wrapper, "Upload");
+
+    const [url, formData] = api.post.mock.lastCall;
+    expect(url).toBe(`${S}/products/p1/images`);
+    expect(formData.get("image").name).toBe("a.png");
+  });
+
+  it("cannot upload without a file", async () => {
+    const wrapper = await mountPage(ProductListPage);
+
+    await click(wrapper, "Manage Images");
+
+    expect(findButtons(wrapper, "Upload")[0].element.disabled).toBe(true);
+  });
+
+  it("keeps the image when the server refuses to delete it", async () => {
+    api.delete.mockRejectedValue(rejection("Image not found", 404));
+    const wrapper = await mountPage(ProductListPage);
+
+    await click(wrapper, "Manage Images");
+    const buttons = wrapper.findAll("button");
+    await buttons[buttons.findIndex((b) => b.text() === "Upload") - 1].trigger("click");
+    await flushPromises();
+
+    expect(api.delete).toHaveBeenCalledWith(`${S}/products/p1/images`, { params: { publicId: "products/a" } });
+    expect(wrapper.text()).toContain("Image not found");
+    expect(textOf(wrapper)).toContain("1/5 images");
+  });
+});
+
+describe("ProductListPage search", () => {
+  beforeEach(() => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }));
+  afterEach(() => vi.useRealTimers());
+
+  it("searches once, after the user stops typing", async () => {
+    const wrapper = await mountPage(ProductListPage);
+    api.get.mockClear();
+
+    await field(wrapper, "Search by name...").setValue("bo");
+    vi.advanceTimersByTime(399);
+    expect(api.get).not.toHaveBeenCalled();
+    await field(wrapper, "Search by name...").setValue("boots");
+    vi.advanceTimersByTime(400);
+
+    expect(api.get).toHaveBeenCalledTimes(1);
+    expect(api.get.mock.lastCall[1].params).toMatchObject({ name: "boots", page: 0 });
+  });
+});
+
+describe("StoreOrderListPage status", () => {
+  const openWith = async (status) => {
+    answerGet(answers({ [urls.orders]: pageOf([{ ...order, status }]) }));
+    return mountPage(StoreOrderListPage);
+  };
+
+  it("ships an order with its tracking number", async () => {
+    api.patch.mockResolvedValue(ok({ ...order, status: "SHIPPED" }));
+    const wrapper = await openWith("PROCESSING");
+
+    await click(wrapper, "Update status");
+    await field(wrapper, "e.g. JNE-12345").setValue("JNE-1");
+    await click(wrapper, "Update");
+
+    expect(api.patch).toHaveBeenCalledExactlyOnceWith(`${S}/orders/o1/status`, {
+      status: "SHIPPED",
+      trackingNumber: "JNE-1",
+    });
+  });
+
+  it.each(["DELIVERED", "CANCELLED"])("offers no change for a %s order", async (status) => {
+    expect(findButtons(await openWith(status), "Update status")).toHaveLength(0);
+  });
+
+  it("keeps the status when the server rejects the change", async () => {
+    api.patch.mockRejectedValue(rejection("Invalid status transition"));
+    const wrapper = await openWith("PENDING");
+
+    await click(wrapper, "Update status");
+    await click(wrapper, "Update");
+
+    expect(wrapper.text()).toContain("Invalid status transition");
+    expect(findButtons(wrapper, "Update")).toHaveLength(1);
+  });
+});
+
+describe("PurchaseOrderListPage form and status", () => {
+  const fill = async (wrapper, { supplierId = "x1", price = "2500" } = {}) => {
+    await click(wrapper, "Create PO");
+    const [, supplierSelect, productSelect] = wrapper.findAll("select");
+    await supplierSelect.setValue(supplierId);
+    await productSelect.setValue("p1");
+    await field(wrapper, "Qty").setValue("2");
+    await field(wrapper, "Price").setValue(price);
+  };
+
+  it("creates a purchase order and shows the estimated total", async () => {
+    api.post.mockResolvedValue(ok(purchaseOrder));
+    const wrapper = await mountPage(PurchaseOrderListPage);
+
+    await fill(wrapper);
+    expect(textOf(wrapper)).toContain("Rp 5.000,00");
+    await click(wrapper, "Create Purchase Order");
+
+    expect(api.post).toHaveBeenCalledExactlyOnceWith(urls.purchaseOrders, {
+      supplierId: "x1",
+      expectedDeliveryDate: undefined,
+      notes: undefined,
+      items: [{ productId: "p1", quantity: 2, unitPrice: 2500 }],
+    });
+  });
+
+  it.each([
+    [{ supplierId: "" }, "Please select a supplier"],
+    [{ price: "" }, "Please fill in all item fields"],
+  ])("does not send an incomplete form %j", async (values, message) => {
+    const wrapper = await mountPage(PurchaseOrderListPage);
+
+    await fill(wrapper, values);
+    await click(wrapper, "Create Purchase Order");
+
+    expect(wrapper.text()).toContain(message);
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it("confirms a pending order", async () => {
+    api.patch.mockResolvedValue(ok({ ...purchaseOrder, status: "CONFIRMED" }));
+    const wrapper = await mountPage(PurchaseOrderListPage);
+
+    await click(wrapper, "Update status");
+    await click(wrapper, "Update");
+
+    expect(api.patch).toHaveBeenCalledExactlyOnceWith(`${S}/purchase-orders/po1/status`, { status: "CONFIRMED" });
+  });
+
+  it("keeps the dialog open when the server rejects the status", async () => {
+    api.patch.mockRejectedValue(rejection("Invalid status transition"));
+    const wrapper = await mountPage(PurchaseOrderListPage);
+
+    await click(wrapper, "Update status");
+    await click(wrapper, "Update");
+
+    expect(wrapper.text()).toContain("Invalid status transition");
+    expect(findButtons(wrapper, "Update")).toHaveLength(1);
+  });
+});
+
+describe("CreateStorePage", () => {
+  const name = "e.g. Shoes Store Jakarta";
+
+  it("creates the store and returns to the list", async () => {
+    api.post.mockResolvedValue(ok(store));
+    const wrapper = await mountPage(CreateStorePage);
+
+    await field(wrapper, name).setValue("Toko A");
+    await submit(wrapper);
+
+    expect(api.post.mock.lastCall).toEqual(["/api/v1/stores", expect.objectContaining({ name: "Toko A" })]);
+    expect(router.push).toHaveBeenCalledWith({ name: "owner-stores" });
+  });
+
+  it("stays on the page when the server rejects the store", async () => {
+    api.post.mockRejectedValue(rejection("Store name already used", 409));
+    const wrapper = await mountPage(CreateStorePage);
+
+    await field(wrapper, name).setValue("Toko A");
+    await submit(wrapper);
+
+    expect(wrapper.text()).toContain("Store name already used");
+    expect(router.push).not.toHaveBeenCalled();
+  });
+});
+
+describe("EditStorePage", () => {
+  beforeEach(() => {
+    start("OWNER", { id: "s1" });
+    answerGet({ "/api/v1/stores": pageOf([store]) });
+  });
+
+  it("loads the store and saves the change", async () => {
+    api.put.mockResolvedValue(ok(store));
+    const wrapper = await mountPage(EditStorePage);
+    const name = field(wrapper, "e.g. Shoes Store Jakarta");
+    expect(name.element.value).toBe("Toko A");
+
+    await name.setValue("Toko B");
+    await submit(wrapper);
+
+    expect(api.put.mock.lastCall).toEqual([S, expect.objectContaining({ name: "Toko B" })]);
+    expect(router.push).toHaveBeenCalledWith({ name: "owner-stores" });
+  });
+
+  it("stays on the page when the server rejects the change", async () => {
+    api.put.mockRejectedValue(rejection("Access denied", 403));
+    const wrapper = await mountPage(EditStorePage);
+
+    await submit(wrapper);
+
+    expect(wrapper.text()).toContain("Access denied");
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it("shows no form for a store the owner does not have", async () => {
+    answerGet({ "/api/v1/stores": pageOf([{ ...store, id: "other" }]) });
+    const wrapper = await mountPage(EditStorePage);
+
+    expect(wrapper.text()).toContain("Store not found.");
+    expect(wrapper.find("form").exists()).toBe(false);
+  });
+});
+
+describe("StoreSettingPage", () => {
+  beforeEach(() => useStoreStore().setActiveStore(store));
+
+  it("closes the store after confirmation", async () => {
+    api.patch.mockResolvedValue(ok({ ...store, status: "CLOSED" }));
+    const wrapper = await mountPage(StoreSettingPage);
+
+    await click(wrapper, "Close Store");
+    expect(api.patch).not.toHaveBeenCalled();
+    await click(wrapper, "Close Store");
+
+    expect(api.patch).toHaveBeenCalledExactlyOnceWith(`${S}/status`, { status: "CLOSED" });
+    expect(useStoreStore().activeStore.status).toBe("CLOSED");
+  });
+
+  it("deletes the store and returns to the list", async () => {
+    api.delete.mockResolvedValue(ok(null));
+    const wrapper = await mountPage(StoreSettingPage);
+
+    await click(wrapper, "Delete Store");
+    await click(wrapper, "Delete");
+
+    expect(api.delete).toHaveBeenCalledExactlyOnceWith(S);
+    expect(useStoreStore().activeStore).toBeNull();
+    expect(router.push).toHaveBeenCalledWith({ name: "owner-stores" });
+  });
+
+  it("keeps the store when the server rejects the change", async () => {
+    api.patch.mockRejectedValue(rejection("Status change not allowed"));
+    api.delete.mockRejectedValue(rejection("Store still has orders"));
+    const wrapper = await mountPage(StoreSettingPage, allowUncaughtRejection);
+
+    await click(wrapper, "Close Store");
+    await click(wrapper, "Close Store");
+    expect(wrapper.text()).toContain("Status change not allowed");
+    await click(wrapper, "Cancel");
+    await click(wrapper, "Delete Store");
+    await click(wrapper, "Delete");
+
+    expect(wrapper.text()).toContain("Store still has orders");
+    expect(useStoreStore().activeStore).toEqual(store);
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it("offers no action without an active store", async () => {
+    useStoreStore().setActiveStore(null);
+
+    expect((await mountPage(StoreSettingPage)).findAll("button")).toHaveLength(0);
+  });
+});
+
+describe("StoreDashboardPage", () => {
+  it("shows the totals of the active store", async () => {
+    useStoreStore().setActiveStore(store);
+    answerGet(answers({
+      "/api/v1/stores/toko-a": store,
+      [urls.products]: pageOf([{ ...product, stockQuantity: 1 }], 41),
+      [urls.categories]: pageOf([], 42),
+      [urls.employees]: pageOf([], 43),
+    }));
+    const text = textOf(await mountPage(StoreDashboardPage));
+
+    expect(text).toMatch(/Total Products ?41/);
+    expect(text).toMatch(/Total Categories ?42/);
+    expect(text).toMatch(/Total Employees ?43/);
+    expect(text).toMatch(/Low Stock ?1/);
+  });
+
+  it("loads nothing without an active store", async () => {
+    await mountPage(StoreDashboardPage);
+
+    expect(api.get).not.toHaveBeenCalled();
+  });
+});
