@@ -3,7 +3,9 @@ package org.hadiroyan.retailhub.service;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -102,6 +104,7 @@ public class OrderService {
 
         // Add items
         BigDecimal total = BigDecimal.ZERO;
+        Map<UUID, Long> requested = new HashMap<>(); // one product can be on two lines
         for (CreateOrderItemRequest itemRequest : request.items) {
             Product product = findProductOrThrow(itemRequest.productId);
             validateProductBelongsToStore(product, store);
@@ -111,6 +114,8 @@ public class OrderService {
                         product.id, product.status);
                 throw new BadRequestException("Product '" + product.name + "' is not available");
             }
+            // Does not reserve anything: the stock is taken, and checked again, at PROCESSING
+            checkStock(product, requested.merge(product.id, itemRequest.quantity.longValue(), Long::sum));
 
             SalesOrderItem item = new SalesOrderItem();
             item.salesOrder = order;
@@ -286,18 +291,23 @@ public class OrderService {
         productRepository.lockBySalesOrder(order.id);
         for (SalesOrderItem item : order.items) {
             Product product = item.product;
-            if (product.stockQuantity < item.quantity) {
-                LOG.warnf("action=INSUFFICIENT_STOCK productId=%s stock=%d requested=%d",
-                        product.id,
-                        product.stockQuantity,
-                        item.quantity);
-                throw new BadRequestException("Insufficient stock for product: " + product.name);
-            }
+            checkStock(product, item.quantity);
             product.stockQuantity -= item.quantity;
             LOG.debugf("action=STOCK_DEDUCTED productId=%s quantity=%d remaining=%d",
                     product.id,
                     item.quantity,
                     product.stockQuantity);
+        }
+    }
+
+    private void checkStock(Product product, long quantity) {
+        if (product.stockQuantity < quantity) {
+            LOG.warnf("action=INSUFFICIENT_STOCK productId=%s stock=%d requested=%d",
+                    product.id,
+                    product.stockQuantity,
+                    quantity);
+            throw new BadRequestException("Insufficient stock for product: " + product.name
+                    + " (" + product.stockQuantity + " left)");
         }
     }
 

@@ -64,7 +64,9 @@ class RejectedRequestFlowTest {
             emptyStoreId = empty.id;
             supplierId = supplier.id;
             unusedSupplierId = TestData.supplier(withOrders, "Unused").id;
-            productId = TestData.product(withOrders, null, "Laptop", 9_999_999_999L, "ACTIVE").id;
+            Product product = TestData.product(withOrders, null, "Laptop", 9_999_999_999L, "ACTIVE");
+            product.stockQuantity = Integer.MAX_VALUE;
+            productId = product.id;
             orderId = TestData.order(withOrders, TestConstanst.CUSTOMER_ID, "PROCESSING").id;
             TestData.purchaseOrder(withOrders, supplier, "PENDING");
             store = "/api/v1/stores/" + storeId;

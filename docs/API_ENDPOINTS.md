@@ -95,7 +95,7 @@ List endpoints accept `page` (from 0) and `size` (1 to 100). Values out of range
 
 | Method | Endpoint                                      | Description                                      |
 | ------ | --------------------------------------------- | ------------------------------------------------ |
-| POST   | `/api/v1/orders`                              | Create order (CUSTOMER), optional `idempotencyKey` (UUID): a repeat returns the existing order |
+| POST   | `/api/v1/orders`                              | Create order (CUSTOMER), optional `idempotencyKey` (UUID): a repeat returns the existing order. 400 if a quantity is above the stock |
 | GET    | `/api/v1/orders`                              | List customer orders (CUSTOMER)                  |
 | GET    | `/api/v1/orders/{id}`                         | Order detail (CUSTOMER)                          |
 | DELETE | `/api/v1/orders/{id}`                         | Cancel order (CUSTOMER, from PENDING/PROCESSING) |

@@ -2,6 +2,7 @@ package org.hadiroyan.retailhub.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -151,6 +152,15 @@ class StockRaceTest {
 
         assertEquals(first, createOrder(TestConstanst.CUSTOMER_EMAIL, key));
         assertEquals(1, orderCount());
+    }
+
+    @Test
+    void should_not_save_an_order_above_the_stock() {
+        QuarkusTransaction.requiringNew().run(() -> Product.update("stockQuantity = 0 WHERE id = ?1", productId));
+
+        assertThrows(BadRequestException.class, () -> createOrder(TestConstanst.CUSTOMER_EMAIL, UUID.randomUUID()));
+
+        assertEquals(0, orderCount());
     }
 
     @Test
