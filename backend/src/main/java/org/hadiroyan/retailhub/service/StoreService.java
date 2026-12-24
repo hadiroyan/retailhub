@@ -203,6 +203,14 @@ public class StoreService {
                 });
 
         assertCanModify(store, userId, roles);
+
+        // Otherwise OWNER could delete a suspended store and open a new ACTIVE one
+        if (!roles.contains("SUPER_ADMIN") && StoreStatus.SUSPEND.name().equals(store.status)) {
+            LOG.warnf("action=FORBIDDEN_DELETE_SUSPENDED_STORE userId=%s storeId=%s",
+                    userId, storeId);
+            throw new ForbiddenException("Only SUPER_ADMIN can delete a suspended store");
+        }
+
         storeRepository.delete(store);
 
         LOG.infof("action=DELETE_STORE_SUCCESS userId=%s storeId=%s",
@@ -223,13 +231,14 @@ public class StoreService {
         assertCanModify(store, userId, roles);
         StoreStatus newStatus = StoreStatus.valueOf(request.status);
 
-        // OWNER cannot set the SUSPEND status
+        // OWNER cannot set the SUSPEND status, or move a suspended store to any other status
         // This is the platform's right (SUPER_ADMIN)
         boolean isSuperAdmin = roles.contains("SUPER_ADMIN");
-        if (!isSuperAdmin && newStatus == StoreStatus.SUSPEND) {
+        boolean isSuspended = StoreStatus.SUSPEND.name().equals(store.status);
+        if (!isSuperAdmin && (isSuspended || newStatus == StoreStatus.SUSPEND)) {
             LOG.warnf("action=FORBIDDEN_SUSPEND_STORE userId=%s storeId=%s",
                     userId, storeId);
-            throw new ForbiddenException("Only SUPER_ADMIN can suspend a store");
+            throw new ForbiddenException("Only SUPER_ADMIN can suspend or unsuspend a store");
         }
 
         store.status = newStatus.name();

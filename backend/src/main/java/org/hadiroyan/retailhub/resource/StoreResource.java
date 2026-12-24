@@ -129,7 +129,7 @@ public class StoreResource {
         return Response.ok(ApiResponse.success("Store deleted successfully")).build();
     }
 
-    // Update status (SUPER_ADMIN only for suspend)
+    // Update status (SUPER_ADMIN only for suspend and unsuspend)
     @PATCH
     @Path("/{id}/status")
     @RolesAllowed({ "OWNER", "SUPER_ADMIN" })

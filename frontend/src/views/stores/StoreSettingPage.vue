@@ -51,8 +51,8 @@
                         <i class="fas fa-door-closed mr-2"></i>Close Store
                     </button>
 
-                    <!-- Delete always displayed -->
-                    <button @click="openDeleteModal"
+                    <!-- Only SUPER_ADMIN can delete a suspended store -->
+                    <button v-if="activeStore.status !== STORE_STATUS.SUSPEND" @click="openDeleteModal"
                         class="px-4 py-2 text-sm font-medium text-red-600 border border-red-500 rounded-lg hover:bg-red-50 transition-colors cursor-pointer">
                         <i class="fas fa-trash mr-2"></i>Delete Store
                     </button>

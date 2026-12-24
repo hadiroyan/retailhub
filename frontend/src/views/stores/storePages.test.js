@@ -626,6 +626,14 @@ describe("StoreSettingPage", () => {
     expect(router.push).not.toHaveBeenCalled();
   });
 
+  it("offers no status change or delete for a suspended store", async () => {
+    useStoreStore().setActiveStore({ ...store, status: "SUSPEND" });
+    const text = (await mountPage(StoreSettingPage)).text();
+
+    expect(text).toContain("SUSPEND");
+    expect(text).not.toMatch(/Reopen Store|Close Store|Delete Store/);
+  });
+
   it("offers no action without an active store", async () => {
     useStoreStore().setActiveStore(null);
 

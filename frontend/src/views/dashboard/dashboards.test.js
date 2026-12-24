@@ -54,6 +54,16 @@ describe("OwnerDashboard", () => {
     expect(wrapper.text()).toContain("No stores yet");
   });
 
+  it("offers delete for an active store but not for a suspended one", async () => {
+    expect((await mountPage(OwnerDashboard)).find(".fa-trash").exists()).toBe(true);
+
+    answerGet({ [url]: pageOf([store("SUSPEND")]) });
+    const wrapper = await mountPage(OwnerDashboard);
+
+    expect(wrapper.text()).toContain("Manage");
+    expect(wrapper.find(".fa-trash").exists()).toBe(false);
+  });
+
   it("does not delete when the owner cancels", async () => {
     const wrapper = await mountPage(OwnerDashboard);
 
