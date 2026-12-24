@@ -97,7 +97,7 @@ Make sure you have installed:
 - Java 21+
 - PostgreSQL
 - Maven
-- Node.js 20+
+- Node.js 22.12+
 - npm
 
 ---

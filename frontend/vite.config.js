@@ -6,4 +6,7 @@ import tailwindcss from "@tailwindcss/vite";
 export default defineConfig({
   base: "/",
   plugins: [vue(), tailwindcss()],
+  test: {
+    environment: "happy-dom",
+  },
 });
