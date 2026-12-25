@@ -86,7 +86,7 @@
         </BaseModal>
 
         <DeleteConfirmModal v-model="showDeleteModal" :title="t('common.deleteTitle', { name: selectedCategory?.name })"
-            :description="t('category.deleteText')" :loading="deleteLoading" :error="deleteError"
+            :description="t(selectedCategory?.children?.length ? 'category.deleteWithSubText' : 'category.deleteText')" :loading="deleteLoading" :error="deleteError"
             @confirm="handleDelete" />
     </DashboardLayout>
 </template>
@@ -141,11 +141,8 @@ const openCreate = (parent) => {
 };
 
 const openEdit = (category, parent = null) => {
-    console.log('parent: ', parent);
-    console.log('category: ', category);
     isEdit.value = true;
     selectedCategory.value = category;
-    selectedCategory.value.parent = parent; 
     parentCategory.value = parent;
     form.value = { name: category.name, description: category.description || '' };
     formError.value = null;

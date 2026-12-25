@@ -16,7 +16,7 @@
             <select v-model="filterCategory" class="form-field" :aria-label="t('product.category')"
                 @change="fetchWithFilters">
                 <option value="">{{ t('product.allCategories') }}</option>
-                <option v-for="cat in categories" :key="cat.id" :value="cat.id">{{ cat.name }}</option>
+                <option v-for="cat in allCategories" :key="cat.id" :value="cat.id">{{ cat.label }}</option>
             </select>
             <select v-model="sortByPrice" class="form-field" :aria-label="t('product.sortDefault')"
                 @change="fetchWithFilters">
@@ -51,12 +51,8 @@
                         <tr v-for="product in products" :key="product.id">
                             <td>
                                 <div class="flex items-center gap-3">
-                                    <div
-                                        class="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-ink/5">
-                                        <img v-if="product.imageUrls?.length" :src="product.imageUrls[0].url" alt=""
-                                            class="size-full object-cover" />
-                                        <i v-else class="fa-solid fa-box text-field" aria-hidden="true"></i>
-                                    </div>
+                                    <ProductPhoto :src="product.imageUrls?.[0]?.url"
+                                        class="size-12 shrink-0 rounded-lg border border-line" />
                                     <div class="min-w-0">
                                         <p class="font-medium wrap-anywhere md:line-clamp-2 md:min-w-36">{{ product.name }}</p>
                                         <p v-if="product.description" class="truncate text-xs text-muted md:max-w-48">
@@ -74,8 +70,11 @@
                                 {{ product.costPrice ? formatCurrency(product.costPrice) : '-' }}
                             </td>
                             <td :data-label="t('product.stock')"
-                                :class="{ 'font-medium text-danger': product.stockQuantity <= 0 }">
-                                {{ product.stockQuantity }}
+                                :class="{ 'font-medium text-danger': product.stockQuantity <= 0 || isLowStock(product) }">
+                                <div>
+                                    {{ product.stockQuantity }}
+                                    <p v-if="isLowStock(product)" class="text-xs">{{ t('product.lowStock') }}</p>
+                                </div>
                             </td>
                             <td :data-label="t('common.status')"><StatusLabel :status="product.status" /></td>
                             <td v-if="canManageImages" class="whitespace-nowrap md:text-right">
@@ -143,7 +142,7 @@
                         <span class="form-label">{{ t('product.category') }}</span>
                         <select v-model="form.categoryId" class="form-field">
                             <option value="">{{ t('product.noCategory') }}</option>
-                            <option v-for="cat in allCategories" :key="cat.id" :value="cat.id">{{ cat.name }}</option>
+                            <option v-for="cat in allCategories" :key="cat.id" :value="cat.id">{{ cat.label }}</option>
                         </select>
                     </label>
                     <label class="block">
@@ -211,6 +210,7 @@ import DeleteConfirmModal from '../../components/modals/DeleteConfirmModal.vue';
 import ListState from '../../components/common/ListState.vue';
 import PaginationBar from '../../components/common/PaginationBar.vue';
 import StatusLabel from '../../components/common/StatusLabel.vue';
+import ProductPhoto from '../../components/shop/ProductPhoto.vue';
 import { useStoreStore } from '../../stores/storeStore';
 import { useAuthStore } from '../../stores/auth';
 import { ROLES } from '../../utils/constants';
@@ -238,26 +238,26 @@ const canWrite = computed(() =>
 );
 const canManageImages = computed(() => canWrite.value || userRole.value === ROLES.STAFF);
 
-// Flatten categories for select (root + children)
-const allCategories = computed(() => {
-    const result = [];
-    categories.value.forEach(cat => {
-        result.push(cat);
-        if (cat.children) cat.children.forEach(child => result.push(child));
-    });
-    return result;
-});
+// A subcategory is indented below its category
+const allCategories = computed(() => categories.value.flatMap((cat) => [
+    { id: cat.id, label: cat.name },
+    ...(cat.children ?? []).map((child) => ({ id: child.id, label: `\u00a0\u00a0\u00a0${child.name}` })),
+]));
 
-const fetchWithFilters = () => {
-    currentPage.value = 0;
-    storeStore.fetchInternalProducts(storeId.value, {
+// Same rule as the count on the dashboard
+const isLowStock = (product) => product.stockQuantity < product.minStockLevel;
+
+const changePage = (page) => {
+    currentPage.value = page;
+    return storeStore.fetchInternalProducts(storeId.value, {
         name: searchName.value || undefined,
         categoryId: filterCategory.value || undefined,
         sortByPrice: sortByPrice.value || undefined,
-        page: 0,
+        page,
         size: pageSize.value,
     });
 };
+const fetchWithFilters = () => changePage(0);
 
 const resetFilters = () => {
     searchName.value = '';
@@ -337,7 +337,8 @@ const handleSubmit = async () => {
             await storeStore.createProduct(storeId.value, data);
         }
         closeFormModal();
-        fetchWithFilters();
+        // A new product is on the first page, a changed one stays where it is
+        changePage(isEdit.value ? currentPage.value : 0);
     } catch (err) {
         formError.value = tServer(err.response?.data?.message) ?? t('product.saveFailed');
     } finally {
@@ -362,23 +363,13 @@ const handleDelete = async () => {
     try {
         await storeStore.deleteProduct(storeId.value, selectedProduct.value.id);
         showDeleteModal.value = false;
-        fetchWithFilters();
+        // The last product of this page is gone: show the page before it
+        changePage(products.value.length ? currentPage.value : Math.max(0, currentPage.value - 1));
     } catch (err) {
         deleteError.value = tServer(err.response?.data?.message) ?? t('product.deleteFailed');
     } finally {
         deleteLoading.value = false;
     }
-};
-
-const changePage = (page) => {
-    currentPage.value = page;
-    storeStore.fetchInternalProducts(storeId.value, {
-        name: searchName.value || undefined,
-        categoryId: filterCategory.value || undefined,
-        sortByPrice: sortByPrice.value || undefined,
-        page,
-        size: pageSize.value,
-    });
 };
 
 // Image management
@@ -415,11 +406,7 @@ const handleUploadImage = async () => {
         // Reset file input
         selectedFile.value = null;
         if (fileInputRef.value) fileInputRef.value.value = '';
-        // Refresh list
-        fetchWithFilters();
     } catch (err) {
-        console.log(err);
-
         imageError.value = tServer(err.response?.data?.message) ?? t('product.uploadFailed');
     } finally {
         imageLoading.value = false;
@@ -434,7 +421,6 @@ const handleDeleteImage = async (publicId) => {
             storeId.value, selectedProduct.value.id, publicId
         );
         selectedProduct.value = result;
-        fetchWithFilters();
     } catch (err) {
         imageError.value = tServer(err.response?.data?.message) ?? t('product.deleteImageFailed');
     } finally {

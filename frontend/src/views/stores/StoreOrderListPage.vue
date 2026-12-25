@@ -95,7 +95,7 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { storeToRefs } from 'pinia';
 import DashboardLayout from '../../layouts/DashboardLayout.vue';
 import BaseModal from '../../components/common/BaseModal.vue';
@@ -112,6 +112,7 @@ import { t, tServer } from '../../i18n';
 const STATUSES = ['PENDING', 'PROCESSING', 'SHIPPED', 'DELIVERED', 'CANCELLED'];
 
 const route = useRoute();
+const router = useRouter();
 const orderStore = useOrderStore();
 const authStore = useAuthStore();
 
@@ -121,7 +122,8 @@ const { userRole } = storeToRefs(authStore);
 const storeId = computed(() => route.params.storeId || orderStore.activeStore?.id);
 const pageSize = ref(10);
 const currentPage = ref(0);
-const filterStatus = ref('');
+// In the address, so the dashboard can link to one status and a refresh keeps it
+const filterStatus = ref(STATUSES.includes(route.query.status) ? route.query.status : '');
 
 const canUpdateStatus = computed(() =>
     [ROLES.OWNER, ROLES.ADMIN, ROLES.MANAGER].includes(userRole.value)
@@ -129,6 +131,7 @@ const canUpdateStatus = computed(() =>
 
 const fetchWithFilters = () => {
     currentPage.value = 0;
+    router.replace({ query: filterStatus.value ? { status: filterStatus.value } : {} });
     orderStore.fetchStoreOrders(storeId.value, {
         status: filterStatus.value || undefined,
         page: 0,

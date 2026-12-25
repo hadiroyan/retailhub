@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { flushPromises } from "@vue/test-utils";
+import { flushPromises, RouterLinkStub } from "@vue/test-utils";
 import { setLocale } from "../../i18n";
-import { api, router } from "../../test/mocks";
+import { api, route, router } from "../../test/mocks";
 import {
   answerGet, click, field, findButtons, mountPage, ok, pageOf, rejection,
   resetPage, submit, textOf,
@@ -276,6 +276,19 @@ describe("CategoryListPage form", () => {
 
     expect(wrapper.text()).toContain("Category already exists");
     expect(field(wrapper, name).exists()).toBe(true);
+  });
+});
+
+describe("CategoryListPage delete text", () => {
+  it("says what happens to the subcategories, only when there are any", async () => {
+    const wrapper = await mountPage(CategoryListPage);
+
+    await findButtons(wrapper, "Delete")[0].trigger("click");
+    expect(wrapper.text()).toContain("Its subcategories become main categories.");
+    await click(wrapper, "Cancel");
+
+    await findButtons(wrapper, "Delete")[1].trigger("click");
+    expect(wrapper.text()).not.toContain("Its subcategories become main categories.");
   });
 });
 
@@ -834,26 +847,133 @@ describe("StoreSettingPage", () => {
 });
 
 describe("StoreDashboardPage", () => {
-  it("shows the totals of the active store", async () => {
+  const lowStock = `${urls.products}/low-stock-count`;
+  /** Answers per url and order status. An Error fails. */
+  const open = (changes = {}) => {
+    const all = answers({ "/api/v1/stores/toko-a": store, [urls.products]: pageOf([], 41), [lowStock]: 44,
+      [urls.categories]: pageOf([], 42), [urls.employees]: pageOf([], 43),
+      PENDING: pageOf([order], 7), PROCESSING: pageOf([], 8), SHIPPED: pageOf([], 9), ...changes });
+    api.get.mockImplementation(async (url, config) => {
+      const answer = all[url === urls.orders ? config.params.status : url];
+      if (!answer && answer !== 0) throw new Error(`Unexpected GET ${url}`);
+      if (answer.response) throw answer;
+      return ok(answer);
+    });
     useStoreStore().setActiveStore(store);
-    answerGet(answers({
-      "/api/v1/stores/toko-a": store,
-      [urls.products]: pageOf([product], 41),
-      [`${urls.products}/low-stock-count`]: 44,
-      [urls.categories]: pageOf([], 42),
-      [urls.employees]: pageOf([], 43),
-    }));
-    const text = textOf(await mountPage(StoreDashboardPage));
+    return mountPage(StoreDashboardPage);
+  };
 
-    expect(text).toMatch(/Total Products ?41/);
-    expect(text).toMatch(/Total Categories ?42/);
-    expect(text).toMatch(/Total Employees ?43/);
-    expect(text).toMatch(/Low Stock ?44/);
+  it("shows the orders that need work, the low stock and what is in the store", async () => {
+    const wrapper = await open();
+    const text = textOf(wrapper);
+
+    for (const shown of [/7 ?Pending/, /8 ?Processing/, /9 ?Shipped/, /44 ?Low stock/, /Products ?41/, /Categories ?42/, /Employees ?43/]) {
+      expect(text).toMatch(shown);
+    }
+    expect(text).toContain("ORD-1");
+    expect(wrapper.findAllComponents(RouterLinkStub).map((link) => link.props("to"))).toContainEqual(
+      { name: "store-orders", params: { storeId: "s1" }, query: { status: "PENDING" } });
   });
 
-  it("loads nothing without an active store", async () => {
-    await mountPage(StoreDashboardPage);
+  it("does not warn about a low stock of zero, and shows an unknown number as unknown", async () => {
+    const wrapper = await open({ [lowStock]: 0, SHIPPED: rejection("down", 500) });
 
-    expect(api.get).not.toHaveBeenCalled();
+    expect(textOf(wrapper)).toMatch(/0 ?Low stock/);
+    expect(textOf(wrapper)).toMatch(/- ?Shipped/);
+    expect(wrapper.find(".text-danger").exists()).toBe(false);
+  });
+
+  it.each([404, 403])("says that the store is not found on a %s, without zeros", async (status) => {
+    const wrapper = await open({ PENDING: rejection("Store not found", status) });
+
+    expect(wrapper.text()).toContain("Store not found");
+    expect(wrapper.text()).not.toContain("Low stock");
+  });
+
+  it("can try again after a server failure", async () => {
+    const wrapper = await open({ PENDING: rejection("down", 500) });
+    expect(wrapper.text()).toContain("down");
+
+    answerGet(answers({ "/api/v1/stores/toko-a": store, [lowStock]: 1 }));
+    await click(wrapper, "Try again");
+
+    expect(textOf(wrapper)).toMatch(/1 ?Low stock/);
+  });
+
+  it("does not ask for the employees and categories as STAFF, who cannot open them", async () => {
+    start("STAFF");
+    const wrapper = await open();
+
+    expect(api.get.mock.calls.map(([url]) => url)).not.toContain(urls.employees);
+    expect(wrapper.text()).not.toContain("Categories");
+  });
+
+  it("tells the owner that a closed store is hidden", async () => {
+    const wrapper = await open({ "/api/v1/stores/toko-a": { ...store, status: "CLOSED" } });
+
+    expect(wrapper.text()).toContain("Customers cannot see this store.");
+    expect(wrapper.text()).not.toContain("View store page");
+  });
+});
+
+describe("StoreOrderListPage address", () => {
+  it.each([["SHIPPED", "SHIPPED"], ["WRONG", undefined]])("opens ?status=%s", async (status, sent) => {
+    route.query = { status };
+    await mountPage(StoreOrderListPage);
+
+    expect(api.get.mock.lastCall[1].params.status).toBe(sent);
+  });
+});
+
+describe("ProductListPage list", () => {
+  const second = async () => {
+    answerGet(answers({ [urls.products]: pageOf([product], 11) }));
+    const wrapper = await mountPage(ProductListPage);
+    await click(wrapper, "Next page");
+    return wrapper;
+  };
+
+  it("marks a product below its stock limit, and no other", async () => {
+    answerGet(answers({ [urls.products]: pageOf([product, { ...product, id: "p2", stockQuantity: 1 }]) }));
+    const rows = (await mountPage(ProductListPage)).findAll("tbody tr");
+
+    expect(rows[0].text()).not.toContain("Low stock");
+    expect(rows[1].text()).toContain("Low stock");
+  });
+
+  it("can filter on a subcategory", async () => {
+    const wrapper = await mountPage(ProductListPage);
+
+    await wrapper.find("select").setValue("c2");
+
+    expect(api.get.mock.lastCall[1].params.categoryId).toBe("c2");
+  });
+
+  it("stays on the page after an edit, and goes back when its last product is deleted", async () => {
+    api.put.mockResolvedValue(ok(product));
+    api.delete.mockResolvedValue(ok(null));
+    const wrapper = await second();
+
+    await click(wrapper, "Edit");
+    await click(wrapper, "Save Changes");
+    expect(api.get.mock.lastCall[1].params.page).toBe(1);
+
+    await click(wrapper, "Delete");
+    await click(wrapper, "Delete");
+    expect(api.get.mock.lastCall[1].params.page).toBe(0);
+  });
+
+  it("ignores a slow answer to an older search", async () => {
+    const stores = useStoreStore();
+    let answerOld;
+    api.get.mockReturnValueOnce(new Promise((resolve) => { answerOld = resolve; }));
+    const old = stores.fetchInternalProducts("s1", { name: "b" });
+    await stores.fetchInternalProducts("s1", { name: "boots" });
+
+    answerOld(ok(pageOf([])));
+    await old;
+
+    expect(stores.products).toEqual([product]);
+    expect(stores.loading).toBe(false);
   });
 });
