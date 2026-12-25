@@ -207,7 +207,7 @@ export const useAuthStore = defineStore("auth", () => {
       console.error("Logout error (cleared local state anyway):", err);
     } finally {
       resetAuth();
-      // A full page load, not router.push: it also clears the cart and store data of this account
+      // A full page load, not router.push: it also clears the store data of this account from memory
       window.location.assign(ROUTE_PATHS.LOGIN);
     }
   }

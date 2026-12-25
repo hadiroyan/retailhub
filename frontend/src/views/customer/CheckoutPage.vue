@@ -1,255 +1,142 @@
 <template>
     <CustomerLayout>
-        <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-
-            <!-- Header -->
-            <div class="mb-6">
-                <button @click="router.push({ name: ROUTE_NAMES.CART })"
-                    class="flex items-center gap-2 text-sm text-gray-500 hover:text-gray-800 transition-colors mb-4 cursor-pointer">
-                    <i class="fas fa-arrow-left"></i>
-                    Back to Cart
-                </button>
-                <h1 class="text-2xl font-bold text-gray-900">Checkout</h1>
-                <p class="text-sm text-gray-500 mt-0.5">Review your order and complete purchase</p>
-            </div>
-
-            <!-- Success: placing the orders empties the cart -->
-            <div v-if="orderSuccess" role="status"
-                class="flex flex-col items-center justify-center py-20 text-center text-green-600">
-                <i class="fas fa-check-circle text-4xl mb-4"></i>
-                <p class="font-semibold">Orders placed successfully!</p>
-                <p class="text-sm text-gray-500 mt-1">Opening your orders...</p>
-            </div>
-
-            <!-- Empty cart redirect -->
-            <div v-else-if="isEmpty" class="flex flex-col items-center justify-center py-20 text-center">
-                <p class="text-sm text-gray-500 mb-4">Your cart is empty</p>
-                <button @click="router.push({ name: ROUTE_NAMES.EXPLORE })"
-                    class="px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors">
-                    Explore Products
-                </button>
-            </div>
-
-            <div v-else class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-
-                <!-- Left: Shipping form -->
-                <div class="lg:col-span-2 space-y-4">
-
-                    <!-- Incomplete profile warning -->
-                    <div v-if="!isProfileComplete"
-                        class="flex items-start gap-3 p-4 bg-yellow-50 border border-yellow-200 rounded-xl">
-                        <i class="fas fa-exclamation-triangle text-yellow-500 mt-0.5"></i>
-                        <div class="flex-1">
-                            <p class="text-sm font-medium text-yellow-800">Profile incomplete</p>
-                            <p class="text-xs text-yellow-600 mt-0.5">
-                                Please add your phone number and address to proceed with checkout.
-                            </p>
-                        </div>
-                        <button @click="router.push({ name: ROUTE_NAMES.PROFILE })"
-                            class="text-xs font-medium text-yellow-700 hover:text-yellow-800 underline shrink-0 cursor-pointer">
-                            Update Profile
-                        </button>
-                    </div>
-
-                    <!-- Shipping info -->
-                    <div class="bg-white rounded-xl border border-gray-200 p-6">
-                        <h2 class="text-base font-semibold text-gray-900 mb-4">Shipping Information</h2>
-                        <div class="space-y-4">
-                            <div>
-                                <label class="block text-sm font-medium text-gray-700 mb-1">
-                                    Full Name <span class="text-red-500">*</span>
-                                </label>
-                                <input v-model="form.fullName" type="text" :placeholder="userName"
-                                    class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                    :class="{ 'border-red-400': errors.fullName }" />
-                                <p v-if="errors.fullName" class="text-xs text-red-500 mt-1">{{ errors.fullName }}</p>
-                            </div>
-                            <div>
-                                <label class="block text-sm font-medium text-gray-700 mb-1">
-                                    Email <span class="text-red-500">*</span>
-                                </label>
-                                <input v-model="form.email" type="email" placeholder="your@email.com"
-                                    class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                    :class="{ 'border-red-400': errors.email }" />
-                                <p v-if="errors.email" class="text-xs text-red-500 mt-1">{{ errors.email }}</p>
-                            </div>
-                            <div>
-                                <label class="block text-sm font-medium text-gray-700 mb-1">
-                                    Phone <span class="text-red-500">*</span>
-                                </label>
-                                <input v-model="form.phone" type="text" placeholder="e.g. 08123456789"
-                                    class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                    :class="{ 'border-red-400': errors.phone }" />
-                                <p v-if="errors.phone" class="text-xs text-red-500 mt-1">{{ errors.phone }}</p>
-                            </div>
-                            <div>
-                                <label class="block text-sm font-medium text-gray-700 mb-1">
-                                    Shipping Address <span class="text-red-500">*</span>
-                                </label>
-                                <textarea v-model="form.shippingAddress" rows="3"
-                                    placeholder="Enter your full shipping address"
-                                    class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
-                                    :class="{ 'border-red-400': errors.shippingAddress }"></textarea>
-                                <p v-if="errors.shippingAddress" class="text-xs text-red-500 mt-1">{{
-                                    errors.shippingAddress }}</p>
-                            </div>
-                            <div>
-                                <label class="block text-sm font-medium text-gray-700 mb-1">Notes (optional)</label>
-                                <input v-model="form.notes" type="text" placeholder="e.g. Leave at front door"
-                                    class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" />
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Order per store -->
-                    <div v-for="storeGroup in cartStores" :key="storeGroup.storeId"
-                        class="bg-white rounded-xl border border-gray-200 overflow-hidden">
-                        <div class="flex items-center gap-2 px-4 py-3 bg-gray-50 border-b border-gray-200">
-                            <i class="fas fa-store text-gray-400 text-sm"></i>
-                            <span class="text-sm font-medium text-gray-700">{{ storeGroup.storeName }}</span>
-                        </div>
-                        <div class="divide-y divide-gray-100">
-                            <div v-for="item in storeGroup.items" :key="item.productId"
-                                class="flex items-center gap-3 px-4 py-3">
-                                <div
-                                    class="w-10 h-10 bg-gray-100 rounded-lg overflow-hidden flex items-center justify-center shrink-0">
-                                    <img v-if="item.imageUrl" :src="getImageUrl(item.imageUrl)" :alt="item.name"
-                                        class="w-full h-full object-cover" />
-                                    <i v-else class="fas fa-box text-gray-300 text-sm"></i>
-                                </div>
-                                <div class="flex-1 min-w-0">
-                                    <p class="text-sm font-medium text-gray-900 truncate">{{ item.name }}</p>
-                                    <p class="text-xs text-gray-400">
-                                        {{ item.quantity }} x {{ formatCurrency(item.price) }}
-                                    </p>
-                                </div>
-                                <p class="text-sm font-semibold text-gray-900 shrink-0">
-                                    {{ formatCurrency(item.price * item.quantity) }}
-                                </p>
-                            </div>
-                        </div>
-                        <div class="flex justify-between px-4 py-3 bg-gray-50 border-t border-gray-200 text-sm">
-                            <span class="text-gray-500">Subtotal</span>
-                            <span class="font-semibold text-gray-900">{{ formatCurrency(storeGroup.subtotal) }}</span>
-                        </div>
-                    </div>
-
+        <div class="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+            <!-- Placing the orders empties the cart -->
+            <div v-if="orderSuccess" role="status" class="mx-auto flex max-w-md flex-col items-center py-16 text-center">
+                <i class="fa-solid fa-circle-check text-4xl text-success" aria-hidden="true"></i>
+                <h1 class="mt-4 text-2xl font-bold">{{ t('checkout.success') }}</h1>
+                <p class="mt-1 mb-6 text-sm text-muted">{{ t('checkout.successText') }}</p>
+                <div class="flex flex-wrap justify-center gap-3">
+                    <BaseButton @click="router.replace({ name: ROUTE_NAMES.ORDER_HISTORY })">{{ t('checkout.toOrders') }}</BaseButton>
+                    <BaseButton variant="outline" @click="router.replace({ name: ROUTE_NAMES.EXPLORE })">
+                        {{ t('checkout.shopMore') }}
+                    </BaseButton>
                 </div>
-
-                <!-- Right: Summary + place order -->
-                <div class="lg:col-span-1">
-                    <div class="bg-white rounded-xl border border-gray-200 p-5 sticky top-24">
-                        <h2 class="text-base font-semibold text-gray-900 mb-4">Order Summary</h2>
-
-                        <div class="space-y-2 mb-4 text-sm">
-                            <div v-for="storeGroup in cartStores" :key="storeGroup.storeId"
-                                class="flex justify-between">
-                                <span class="text-gray-500 truncate max-w-32">{{ storeGroup.storeName }}</span>
-                                <span class="font-medium text-gray-900">{{ formatCurrency(storeGroup.subtotal) }}</span>
-                            </div>
-                        </div>
-
-                        <div class="border-t border-gray-200 pt-4 mb-5">
-                            <div class="flex justify-between">
-                                <span class="font-semibold text-gray-900">Total</span>
-                                <span class="font-bold text-gray-900 text-lg">{{ formatCurrency(totalPrice) }}</span>
-                            </div>
-                            <p class="text-xs text-gray-400 mt-1">
-                                {{ cartStores.length }} order{{ cartStores.length !== 1 ? 's' : '' }} will be created
-                            </p>
-                        </div>
-
-                        <!-- Error -->
-                        <div v-if="serverError"
-                            class="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-600 mb-4">
-                            {{ serverError }}
-                        </div>
-
-                        <button @click="handlePlaceOrder" :disabled="loading || !isProfileComplete"
-                            class="w-full px-4 py-3 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                            :title="!isProfileComplete ? 'Please complete your profile first' : ''">
-                            <span v-if="loading">
-                                <i class="fas fa-spinner animate-spin mr-1"></i>Placing Orders...
-                            </span>
-                            <span v-else>Place Order</span>
-                        </button>
-
-                        <!-- Profile incomplete hint -->
-                        <p v-if="!isProfileComplete" class="text-xs text-center text-red-600 mt-2">
-                            <i class="fas fa-exclamation-triangle mr-1"></i>
-                            Complete your profile to proceed
-                        </p>
-
-                        <p v-else class="text-xs text-center text-gray-400 mt-3">
-                            By placing order you agree to our terms
-                        </p>
-                    </div>
-                </div>
-
             </div>
+
+            <template v-else>
+                <RouterLink :to="{ name: ROUTE_NAMES.CART }"
+                    class="mb-4 inline-flex h-10 items-center gap-2 rounded-lg text-sm text-muted hover:text-ink">
+                    <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>{{ t('nav.cart') }}
+                </RouterLink>
+                <h1 class="mb-6 text-2xl font-bold">{{ t('title.checkout') }}</h1>
+
+                <ListState :empty="isEmpty" icon="fa-cart-shopping" :title="t('cart.empty')" :text="t('cart.emptyText')">
+                    <template #action>
+                        <BaseButton @click="router.push({ name: ROUTE_NAMES.EXPLORE })">{{ t('order.shop') }}</BaseButton>
+                    </template>
+
+                    <form ref="formElement" class="grid grid-cols-1 items-start gap-6 lg:grid-cols-3" novalidate
+                        @submit.prevent="handlePlaceOrder">
+                        <div class="min-w-0 space-y-4 lg:col-span-2">
+                            <section class="rounded-xl border border-line bg-card p-4 sm:p-6">
+                                <h2 class="mb-4 font-semibold">{{ t('checkout.shipping') }}</h2>
+
+                                <div v-if="!isProfileComplete">
+                                    <p class="font-medium">{{ t('checkout.profileTitle') }}</p>
+                                    <p class="mt-1 mb-4 text-sm text-muted">{{ t('checkout.profileText') }}</p>
+                                    <BaseButton @click="router.push({ name: ROUTE_NAMES.PROFILE })">
+                                        {{ t('checkout.profileConfirm') }}
+                                    </BaseButton>
+                                </div>
+
+                                <div v-else class="grid gap-4 sm:grid-cols-2">
+                                    <BaseInput v-model="form.fullName" :label="t('order.recipient')" required maxlength="100"
+                                        autocomplete="name" :error="errors.fullName" />
+                                    <BaseInput v-model="form.phone" type="tel" :label="t('common.phone')" required
+                                        maxlength="20" autocomplete="tel" :placeholder="t('checkout.phoneExample')"
+                                        :error="errors.phone" />
+                                    <div class="sm:col-span-2">
+                                        <label for="shipping-address" class="form-label">
+                                            {{ t('order.address') }}
+                                            <span class="text-danger" aria-hidden="true">*</span>
+                                        </label>
+                                        <textarea id="shipping-address" v-model="form.shippingAddress" rows="3" required
+                                            autocomplete="street-address" class="form-field"
+                                            :class="{ 'border-danger!': errors.shippingAddress }"
+                                            :aria-invalid="!!errors.shippingAddress"
+                                            :aria-describedby="errors.shippingAddress ? 'shipping-address-error' : undefined"></textarea>
+                                        <p v-if="errors.shippingAddress" id="shipping-address-error"
+                                            class="mt-1 text-sm text-danger">{{ errors.shippingAddress }}</p>
+                                    </div>
+                                    <div class="sm:col-span-2">
+                                        <BaseInput v-model="form.notes" :label="t('common.notes')"
+                                            :help-text="t('common.notesHint')" />
+                                    </div>
+                                </div>
+                            </section>
+
+                            <section v-for="group in cartStores" :key="group.storeId"
+                                class="rounded-xl border border-line bg-card">
+                                <h2 class="border-b border-line/60 px-4 py-3 font-semibold wrap-anywhere">{{ group.storeName }}</h2>
+                                <ul class="divide-y divide-line/60">
+                                    <li v-for="item in group.items" :key="item.productId" class="flex gap-3 px-4 py-3 text-sm">
+                                        <ProductPhoto :src="item.imageUrl" class="size-12 shrink-0 rounded-lg border border-line" />
+                                        <div class="min-w-0 flex-1">
+                                            <p class="font-medium wrap-anywhere">{{ item.name }}</p>
+                                            <p class="text-xs text-muted">{{ item.quantity }} x {{ formatCurrency(item.price) }}</p>
+                                            <CartNotice :item="item" />
+                                        </div>
+                                        <p class="shrink-0 font-medium">{{ formatCurrency(item.price * item.quantity) }}</p>
+                                    </li>
+                                </ul>
+                            </section>
+                        </div>
+
+                        <CartSummary>
+                            <p v-if="serverError" role="alert" class="mb-3 text-sm text-danger">{{ serverError }}</p>
+                            <p v-if="hasProblem" class="mb-3 text-sm text-danger">
+                                {{ t('cart.fixFirst') }}
+                                <RouterLink :to="{ name: ROUTE_NAMES.CART }" class="font-semibold underline">
+                                    {{ t('checkout.editCart') }}
+                                </RouterLink>
+                            </p>
+                            <BaseButton type="submit" size="lg" full-width :loading="loading"
+                                :disabled="!isProfileComplete || hasProblem">
+                                {{ t('checkout.place') }}
+                            </BaseButton>
+                        </CartSummary>
+                    </form>
+                </ListState>
+            </template>
         </div>
-
-        <BaseModal v-model="showProfileModal" size="sm" :title="t('checkout.profileTitle')"
-            :submit-label="t('checkout.profileConfirm')" :cancel-label="t('checkout.profileLater')"
-            @submit="router.push({ name: ROUTE_NAMES.PROFILE })">
-            <p class="text-muted">{{ t('checkout.profileText') }}</p>
-        </BaseModal>
-
     </CustomerLayout>
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, nextTick, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { storeToRefs } from 'pinia';
 import CustomerLayout from '../../layouts/CustomerLayout.vue';
-import BaseModal from '../../components/common/BaseModal.vue';
-import { t } from '../../i18n';
+import BaseButton from '../../components/common/BaseButton.vue';
+import BaseInput from '../../components/common/BaseInput.vue';
+import ListState from '../../components/common/ListState.vue';
+import CartNotice from '../../components/shop/CartNotice.vue';
+import CartSummary from '../../components/shop/CartSummary.vue';
+import ProductPhoto from '../../components/shop/ProductPhoto.vue';
+import { t, tServer } from '../../i18n';
 import { useCartStore } from '../../stores/cartStore';
 import { useAuthStore } from '../../stores/auth';
 import { useOrderStore } from '../../stores/orderStore';
 import { ROUTE_NAMES } from '../../utils/constants';
-import { formatCurrency, getImageUrl } from '../../utils/helper';
+import { formatCurrency } from '../../utils/helper';
 
 const router = useRouter();
 const cartStore = useCartStore();
-const authStore = useAuthStore();
 const orderStore = useOrderStore();
 
-const { cartStores, totalPrice, isEmpty } = storeToRefs(cartStore);
-const { userName, user } = storeToRefs(authStore);
+const { cartStores, isEmpty, hasProblem } = storeToRefs(cartStore);
+const { user } = storeToRefs(useAuthStore());
 
-// Check whether the profile is complete or not
-const isProfileComplete = computed(() =>
-    !!(user.value?.phone && user.value?.address)
-);
-
-// Display a message when the page loads if the profile is incomplete
-const showProfileModal = ref(false);
-
-onMounted(() => {
-    if (!isProfileComplete.value) {
-        showProfileModal.value = true;
-    }
-
-    // Pre-fill form dari user data
-    form.value = {
-        fullName: user.value?.fullName || '',
-        email: user.value?.email || '',
-        phone: user.value?.phone || '',
-        shippingAddress: user.value?.address || '',
-        notes: '',
-    };
-});
+const isProfileComplete = computed(() => !!(user.value?.phone && user.value?.address));
 
 const form = ref({
-    fullName: '',
-    email: '',
-    phone: '',
-    shippingAddress: '',
+    fullName: user.value?.fullName || '',
+    phone: user.value?.phone || '',
+    shippingAddress: user.value?.address || '',
     notes: '',
 });
-
+const formElement = ref(null);
 const errors = ref({});
 const loading = ref(false);
 const serverError = ref(null);
@@ -257,25 +144,32 @@ const orderSuccess = ref(false);
 
 const validate = () => {
     errors.value = {};
-    if (!form.value.fullName.trim()) errors.value.fullName = 'Full name is required';
-    if (!form.value.email.trim()) errors.value.email = 'Email is required';
-    if (!form.value.phone.trim()) errors.value.phone = 'Phone is required';
-    if (!form.value.shippingAddress.trim()) errors.value.shippingAddress = 'Shipping address is required';
-    return Object.keys(errors.value).length === 0;
+    if (!form.value.fullName.trim()) errors.value.fullName = t('checkout.recipientRequired');
+    if (!form.value.phone.trim()) errors.value.phone = t('checkout.phoneRequired');
+    if (!form.value.shippingAddress.trim()) errors.value.shippingAddress = t('checkout.addressRequired');
+    return !Object.keys(errors.value).length;
 };
 
 const handlePlaceOrder = async () => {
-    if (!isProfileComplete.value) {
-        showProfileModal.value = true;
+    if (loading.value || !isProfileComplete.value || hasProblem.value) return;
+    serverError.value = null;
+    if (!validate()) {
+        // On a phone the fields are far above the button
+        await nextTick();
+        formElement.value.querySelector('[aria-invalid="true"]')?.focus();
         return;
     }
-    if (!validate()) return;
 
     loading.value = true;
-    serverError.value = null;
     const placedStores = [];
 
     try {
+        // The server charges the price of now, so the customer must have seen that price
+        if (await cartStore.refresh()) {
+            serverError.value = t('checkout.changed');
+            return;
+        }
+
         // Loop cartStores — create one order per store
         for (const storeGroup of cartStores.value) {
             await orderStore.createOrder({
@@ -293,19 +187,16 @@ const handlePlaceOrder = async () => {
             cartStore.removeStoreItems(storeGroup.storeId);
             placedStores.push(storeGroup.storeName);
         }
-
         orderSuccess.value = true;
-        setTimeout(() => {
-            router.push({ name: ROUTE_NAMES.ORDER_HISTORY });
-        }, 2000);
-
     } catch (err) {
-        const message = err.response?.data?.message || 'Failed to place order. Please try again.';
+        const message = tServer(err.response?.data?.message) ?? t('checkout.failed');
         serverError.value = placedStores.length
-            ? `Order placed for ${placedStores.join(', ')}. The items left in your cart were not ordered: ${message}`
+            ? t('checkout.partial', { stores: placedStores.join(', '), message })
             : message;
     } finally {
         loading.value = false;
     }
 };
+
+onMounted(cartStore.refresh);
 </script>

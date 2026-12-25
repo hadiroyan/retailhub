@@ -22,12 +22,7 @@
 
                         <ul class="space-y-3 px-4 py-3 text-sm">
                             <li v-for="item in order.items" :key="item.id" class="flex gap-3">
-                                <div
-                                    class="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-ink/5">
-                                    <img v-if="item.imageUrl" :src="getImageUrl(item.imageUrl)" :alt="item.name"
-                                        class="size-full object-cover" />
-                                    <i v-else class="fa-solid fa-box text-field" aria-hidden="true"></i>
-                                </div>
+                                <ProductPhoto :src="item.imageUrl" class="size-12 shrink-0 rounded-lg border border-line" />
                                 <div class="min-w-0 flex-1">
                                     <p class="font-medium wrap-anywhere">{{ item.name }}</p>
                                     <p class="text-xs text-muted">{{ item.quantity }} x {{ formatCurrency(item.unitPrice) }}</p>
@@ -81,9 +76,10 @@ import ListState from '../../components/common/ListState.vue';
 import OrderDetailModal from '../../components/modals/OrderDetailModal.vue';
 import PaginationBar from '../../components/common/PaginationBar.vue';
 import StatusLabel from '../../components/common/StatusLabel.vue';
+import ProductPhoto from '../../components/shop/ProductPhoto.vue';
 import { useOrderStore } from '../../stores/orderStore';
 import { ROUTE_NAMES } from '../../utils/constants';
-import { formatCurrency, formatDate, getImageUrl } from '../../utils/helper';
+import { formatCurrency, formatDate } from '../../utils/helper';
 import { t, tServer } from '../../i18n';
 
 const router = useRouter();

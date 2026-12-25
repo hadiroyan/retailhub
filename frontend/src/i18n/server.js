@@ -26,6 +26,10 @@ export default [
   [/^File size exceeds 5MB limit$/, "Ukuran foto lebih dari 5 MB."],
   [/^Invalid file type.*$/, "Foto harus berformat JPEG, PNG, atau WEBP."],
   [/^No permission.*$/, "Kamu tidak punya akses untuk ini."],
+  [/^Insufficient stock for product: (.+) \((\d+) left\)$/, "Stok $1 tinggal $2. Kurangi jumlahnya di keranjang."],
+  [/^Store is not available$/, "Toko ini sedang tidak menerima pesanan."],
+  [/^Product '(.+)' is not available$/, "$1 sudah tidak dijual. Hapus dari keranjang."],
+  [/^Order cannot be cancelled.*$/, "Pesanan ini sudah dikirim atau selesai, jadi tidak bisa dibatalkan."],
   [/^Failed to fetch .*$/, "Gagal memuat data. Coba lagi."],
   [/^Failed to load .*$/, "Gagal memuat data. Coba lagi."],
 ];

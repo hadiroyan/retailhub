@@ -33,11 +33,7 @@
 
         <ul class="mt-5 space-y-3 border-t border-line/60 pt-4" :aria-label="t('common.items')">
             <li v-for="item in order?.items" :key="item.id" class="flex gap-3">
-                <div class="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-ink/5">
-                    <img v-if="item.imageUrl" :src="getImageUrl(item.imageUrl)" :alt="item.name"
-                        class="size-full object-cover" />
-                    <i v-else class="fa-solid fa-box text-field" aria-hidden="true"></i>
-                </div>
+                <ProductPhoto :src="item.imageUrl" class="size-12 shrink-0 rounded-lg border border-line" />
                 <div class="min-w-0 flex-1">
                     <p class="font-medium wrap-anywhere">{{ item.name }}</p>
                     <p class="text-xs text-muted">{{ item.quantity }} x {{ formatCurrency(item.unitPrice) }}</p>
@@ -55,9 +51,10 @@
 
 <script setup>
 import { t } from '../../i18n';
-import { formatCurrency, getImageUrl } from '../../utils/helper';
+import { formatCurrency } from '../../utils/helper';
 import BaseModal from '../common/BaseModal.vue';
 import StatusLabel from '../common/StatusLabel.vue';
+import ProductPhoto from '../shop/ProductPhoto.vue';
 
 const open = defineModel({ type: Boolean, required: true });
 defineProps({

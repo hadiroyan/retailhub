@@ -1,5 +1,27 @@
 import { defineStore } from "pinia";
-import { ref, computed } from "vue";
+import { ref, computed, watch } from "vue";
+import api from "../services/api";
+import { API_ENDPOINTS } from "../utils/constants";
+import { useAuthStore } from "./auth";
+
+const storageKey = (userId) => `retailhub.cart.${userId}`;
+
+const readCart = (userId) => {
+  if (!userId) return [];
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey(userId)));
+    return Array.isArray(saved) ? saved : [];
+  } catch {
+    return []; // blocked storage or broken content
+  }
+};
+
+/** Why this cart item cannot be ordered: "gone", "soldOut", "tooMany" or null. */
+export const problemOf = (item) => {
+  if (item.available === false) return "gone";
+  if (item.stock === 0) return "soldOut";
+  return item.quantity > item.stock ? "tooMany" : null;
+};
 
 export const useCartStore = defineStore("cart", () => {
   // =========================================================================
@@ -8,6 +30,24 @@ export const useCartStore = defineStore("cart", () => {
 
   // Cart items
   const items = ref([]);
+
+  // Kept in the browser per account, so it survives a refresh, an ended session and a logout,
+  // and the next account on this computer does not get it
+  const authStore = useAuthStore();
+  const userId = computed(() => authStore.user?.id);
+  watch(userId, (id) => { items.value = readCart(id); }, { immediate: true, flush: "sync" });
+  watch(items, (list) => {
+    if (!userId.value) return;
+    try {
+      localStorage.setItem(storageKey(userId.value), JSON.stringify(list));
+    } catch {
+      // Blocked or full storage: the cart still works until the page closes
+    }
+  }, { deep: true, flush: "sync" });
+  // Changed in another tab, so this tab does not order or save an old cart
+  window.addEventListener("storage", (event) => {
+    if (userId.value && event.key === storageKey(userId.value)) items.value = readCart(userId.value);
+  });
 
   // =========================================================================
   // Getters
@@ -25,6 +65,8 @@ export const useCartStore = defineStore("cart", () => {
 
   // Is the cart empty or not?
   const isEmpty = computed(() => items.value.length === 0);
+
+  const hasProblem = computed(() => items.value.some(problemOf));
 
   // Group items by store — for display and checkout
   const cartByStore = computed(() => {
@@ -66,6 +108,7 @@ export const useCartStore = defineStore("cart", () => {
         sku: product.sku,
         name: product.name,
         price: product.price,
+        stock: product.stockQuantity,
         quantity: 1,
         storeId: store.id,
         storeName: store.name,
@@ -87,6 +130,33 @@ export const useCartStore = defineStore("cart", () => {
     } else {
       item.quantity = quantity;
     }
+  }
+
+  // Get the price and stock of now. Returns true when the customer has to look again.
+  // shortcut: one request per product, needs an endpoint for many products when carts get large
+  async function refresh() {
+    const changes = await Promise.all(items.value.map(async (item) => {
+      let product = null;
+      try {
+        product = (await api.get(API_ENDPOINTS.PRODUCTS.BY_SKU(item.storeId, item.sku))).data.data;
+      } catch (err) {
+        if (err.response?.status !== 404) return false; // not known now, the server checks the order again
+      }
+      const oldProblem = problemOf(item);
+      const oldPrice = item.price;
+      item.available = product?.id === item.productId;
+      if (item.available) {
+        item.name = product.name;
+        item.price = product.price;
+        item.stock = product.stockQuantity;
+        item.imageUrl = product.imageUrls?.[0] || null;
+      }
+      const priceChanged = item.price !== oldPrice;
+      item.oldPrice = priceChanged ? oldPrice : null;
+      const problem = problemOf(item);
+      return priceChanged || (!!problem && problem !== oldProblem);
+    }));
+    return changes.some(Boolean);
   }
 
   // Remove an item from the cart
@@ -129,12 +199,14 @@ export const useCartStore = defineStore("cart", () => {
     totalItems,
     totalPrice,
     isEmpty,
+    hasProblem,
     cartByStore,
     cartStores,
 
     // Actions
     addItem,
     updateQuantity,
+    refresh,
     removeItem,
     removeStoreItems,
     clearCart,
