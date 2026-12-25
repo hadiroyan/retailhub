@@ -77,6 +77,36 @@ describe("router guard", () => {
     },
   );
 
+  it.each([
+    ["/stores/toko-a?q=sepatu", "/login"],
+    ["/explore", "/register"],
+    ["/cart", "/login"],
+  ])("remembers that a guest came from %s to %s", async (shopPage, page) => {
+    await open(shopPage);
+
+    const current = await open(page);
+
+    expect(current.path).toBe(page);
+    expect(current.query.redirect).toBe(shopPage);
+  });
+
+  it.each(["/", "/404", "/register"])("does not return a guest to %s after login", async (path) => {
+    await open(path);
+
+    expect((await open("/login")).query.redirect).toBeUndefined();
+  });
+
+  it.each(["customer", "owner"])("opens the one register page from the old address /register/%s", async (type) => {
+    const current = await open(`/register/${type}?redirect=/cart`);
+
+    expect(current.path).toBe("/register");
+    expect(current.query).toEqual({ as: type, redirect: "/cart" });
+  });
+
+  it("does not know another register address", async () => {
+    expect((await open("/register/admin")).name).toBe("not-found");
+  });
+
   it("sends a guest from /dashboard to login", async () => {
     const current = await open("/dashboard");
 

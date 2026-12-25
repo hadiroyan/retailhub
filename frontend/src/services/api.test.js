@@ -51,6 +51,10 @@ describe("api", () => {
       throw new Error("Network Error");
     };
 
-    await expect(api.get("/ping")).rejects.toThrow("Network Error");
+    const error = await api.get("/ping").catch((e) => e);
+
+    expect(error.message).toBe("Network Error");
+    expect(error.response.status).toBeUndefined();
+    expect(error.response.data.message).toContain("Cannot reach the server");
   });
 });

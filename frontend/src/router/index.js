@@ -5,9 +5,7 @@ import { useAuthStore } from "../stores/auth";
 // Existing views
 import Home from "../views/Home.vue";
 import Login from "../views/auth/Login.vue";
-import RegisterChoice from "../views/auth/RegisterChoice.vue";
-import RegisterCustomer from "../views/auth/RegisterCustomer.vue";
-import RegisterOwner from "../views/auth/RegisterOwner.vue";
+import Register from "../views/auth/Register.vue";
 import OwnerDashboard from "../views/dashboard/OwnerDashboard.vue";
 import CustomerDashboard from "../views/dashboard/CustomerDashboard.vue";
 import SuperAdminDashboard from "../views/dashboard/SuperAdminDashboard.vue";
@@ -54,22 +52,15 @@ const routes = [
     meta: { guest: true },
   },
   {
-    path: "/register",
-    name: "register",
-    component: RegisterChoice,
+    path: ROUTE_PATHS.REGISTER,
+    name: ROUTE_NAMES.REGISTER,
+    component: Register,
     meta: { guest: true },
   },
   {
-    path: ROUTE_PATHS.REGISTER_CUSTOMER,
-    name: ROUTE_NAMES.REGISTER_CUSTOMER,
-    component: RegisterCustomer,
-    meta: { guest: true },
-  },
-  {
-    path: ROUTE_PATHS.REGISTER_OWNER,
-    name: ROUTE_NAMES.REGISTER_OWNER,
-    component: RegisterOwner,
-    meta: { guest: true },
+    // Old addresses, from before register became one page
+    path: `${ROUTE_PATHS.REGISTER}/:as(customer|owner)`,
+    redirect: (to) => ({ name: ROUTE_NAMES.REGISTER, query: { ...to.query, as: to.params.as } }),
   },
   {
     path: ROUTE_PATHS.VERIFY_EMAIL,
@@ -407,12 +398,15 @@ const routes = [
   },
 ];
 
+// Pages a guest can come from to log in, and wants to return to
+const SHOP_PAGES = [ROUTE_NAMES.EXPLORE, ROUTE_NAMES.STORE_DETAIL, ROUTE_NAMES.PRODUCT_DETAIL, ROUTE_NAMES.CART];
+
 const router = createRouter({
   history: createWebHistory(),
   routes,
 });
 
-router.beforeEach(async (to) => {
+router.beforeEach(async (to, from) => {
   const authStore = useAuthStore();
 
   // Set page title
@@ -438,6 +432,10 @@ router.beforeEach(async (to) => {
   // ================= GUEST ONLY =================
   if (to.meta.guest && loggedIn) {
     return { name: ROUTE_NAMES.DASHBOARD };
+  }
+
+  if (to.meta.guest && !to.query.redirect && SHOP_PAGES.includes(from.name)) {
+    return { name: to.name, query: { ...to.query, redirect: from.fullPath } };
   }
 
   return true;

@@ -30,5 +30,5 @@ const { isAuthenticated } = storeToRefs(useAuthStore());
 
 const links = computed(() => isAuthenticated.value
     ? [{ name: ROUTE_NAMES.EXPLORE, label: 'nav.explore' }]
-    : [{ name: ROUTE_NAMES.LOGIN, label: 'nav.login' }, { name: 'register', label: 'nav.register' }]);
+    : [{ name: ROUTE_NAMES.LOGIN, label: 'nav.login' }, { name: ROUTE_NAMES.REGISTER, label: 'nav.register' }]);
 </script>

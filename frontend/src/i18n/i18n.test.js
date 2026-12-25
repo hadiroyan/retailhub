@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import id from "./id";
 import en from "./en";
-import { locale, setLocale, t } from "./index";
+import { locale, setLocale, t, tServer } from "./index";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -40,6 +40,27 @@ describe("t", () => {
 
   it("returns an unknown key unchanged", () => {
     expect(t("no.such.key")).toBe("no.such.key");
+  });
+});
+
+describe("tServer", () => {
+  it.each([
+    ["Invalid email or password", "Email atau kata sandi salah."],
+    ["Email 'budi@mail.com' is already registered", "Email budi@mail.com sudah terdaftar. Masuk, atau pakai email lain."],
+    [
+      "Account temporarily locked due to multiple failed login attempts. Try again in 15 minutes.",
+      "Terlalu banyak percobaan masuk. Coba lagi dalam 15 menit.",
+    ],
+  ])("translates '%s'", (message, translated) => {
+    expect(tServer(message)).toBe(translated);
+  });
+
+  it("keeps the message in English and an unknown message in every language", () => {
+    expect(tServer("SKU already exists")).toBe("SKU already exists");
+
+    setLocale("en");
+
+    expect(tServer("Invalid email or password")).toBe("Invalid email or password");
   });
 });
 

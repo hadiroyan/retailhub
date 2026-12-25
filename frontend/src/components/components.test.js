@@ -4,7 +4,6 @@ import { locale, setLocale } from "../i18n";
 import { api } from "../test/mocks";
 import { click, field, findButtons, mountPage, ok, rejection, resetPage, submit, textOf } from "../test/page";
 import BaseButton from "./common/BaseButton.vue";
-import BaseCard from "./common/BaseCard.vue";
 import BaseInput from "./common/BaseInput.vue";
 import LanguageSwitcher from "./common/LanguageSwitcher.vue";
 import StoreCard from "./common/StoreCard.vue";
@@ -35,19 +34,6 @@ describe("BaseButton", () => {
 
     expect(wrapper.element.disabled).toBe(true);
     expect(wrapper.emitted("click")).toBeUndefined();
-  });
-});
-
-describe("BaseCard", () => {
-  it("shows its content with a border", () => {
-    const wrapper = mount(BaseCard, { props: { bordered: true }, slots: { default: "Content" } });
-
-    expect(wrapper.text()).toBe("Content");
-    expect(wrapper.classes()).toContain("border");
-  });
-
-  it("has no border when it is turned off", () => {
-    expect(mount(BaseCard, { props: { bordered: false } }).classes()).not.toContain("border");
   });
 });
 
@@ -84,6 +70,34 @@ describe("BaseInput", () => {
     expect(wrapper.find(`[id="${email["aria-describedby"]}"]`).text()).toBe("Wrong email");
     expect(name["aria-invalid"]).toBe("false");
     expect(name["aria-describedby"]).toBeUndefined();
+  });
+});
+
+describe("BaseInput for a password", () => {
+  const show = 'button[aria-label="Tampilkan kata sandi"]';
+
+  it("shows and hides the password without submitting the form", async () => {
+    const wrapper = mount(BaseInput, { props: { modelValue: "rahasia1", type: "password" } });
+    const input = wrapper.find("input");
+    expect(input.attributes("type")).toBe("password");
+    expect(wrapper.find(show).attributes("type")).toBe("button");
+
+    await wrapper.find(show).trigger("click");
+    expect(input.attributes("type")).toBe("text");
+
+    await wrapper.find('button[aria-label="Sembunyikan kata sandi"]').trigger("click");
+    expect(input.attributes("type")).toBe("password");
+  });
+
+  it("has no show button on other inputs", () => {
+    expect(mount(BaseInput, { props: { type: "email" } }).find("button").exists()).toBe(false);
+  });
+
+  it("puts extra attributes on the input, not on the wrapper", () => {
+    const wrapper = mount(BaseInput, { attrs: { autocomplete: "new-password" } });
+
+    expect(wrapper.find("input").attributes("autocomplete")).toBe("new-password");
+    expect(wrapper.attributes("autocomplete")).toBeUndefined();
   });
 });
 
@@ -227,50 +241,69 @@ describe.each([
 });
 
 describe("EmailOtpVerificationForm", () => {
-  const otp = "Enter 6-digit OTP";
+  const email = "budi@mail.com";
+  const code = (wrapper) => field(wrapper, "6 angka");
+  const open = () => mountPage(EmailOtpVerificationForm, { props: { email, autoSent: true } });
 
-  it("sends an OTP, then verifies the email", async () => {
+  it("sends a code, then verifies the email", async () => {
     api.post.mockResolvedValue(ok(null));
-    api.get.mockResolvedValue(ok({ email: "budi@mail.com", emailVerified: true, roles: ["CUSTOMER"] }));
-    const wrapper = await mountPage(EmailOtpVerificationForm, { props: { email: "budi@mail.com" } });
+    api.get.mockResolvedValue(ok({ email, emailVerified: true, roles: ["CUSTOMER"] }));
+    const wrapper = await mountPage(EmailOtpVerificationForm, { props: { email } });
 
-    await click(wrapper, "Send OTP");
+    await click(wrapper, "Kirim kode");
     expect(api.post).toHaveBeenLastCalledWith("/api/auth/resend-otp");
-    expect(textOf(wrapper)).toContain("OTP sent to budi@mail.com");
+    expect(textOf(wrapper)).toContain("dikirim ke budi@mail.com");
 
-    await field(wrapper, otp).setValue("123456");
-    await click(wrapper, "Verify");
+    await code(wrapper).setValue("123456");
+    await submit(wrapper);
 
     expect(api.post).toHaveBeenLastCalledWith("/api/auth/verify-email", { otp: "123456" });
     expect(wrapper.emitted("verified")).toHaveLength(1);
   });
 
-  it("shows the error and does not emit verified when the OTP is wrong", async () => {
+  it("shows the error and does not emit verified when the code is wrong", async () => {
     api.post.mockRejectedValue(rejection("Invalid OTP"));
-    const wrapper = await mountPage(EmailOtpVerificationForm, { props: { email: "budi@mail.com", autoSent: true } });
+    const wrapper = await open();
 
-    await field(wrapper, otp).setValue("000000");
-    await click(wrapper, "Verify");
+    await code(wrapper).setValue("000000");
+    await submit(wrapper);
 
-    expect(wrapper.text()).toContain("Invalid OTP");
+    expect(wrapper.find('[role="alert"]').text()).toBe("Kode salah. Periksa lagi kode di emailmu.");
     expect(wrapper.emitted("verified")).toBeUndefined();
   });
 
-  it("does not accept an OTP shorter than 6 digits", async () => {
-    const wrapper = await mountPage(EmailOtpVerificationForm, { props: { email: "budi@mail.com", autoSent: true } });
+  it.each([
+    ["123 456", "123456"],
+    ["12ab34", "1234"],
+    ["abc", ""],
+    ["12345678", "123456"],
+  ])("keeps only 6 digits of '%s'", async (typed, kept) => {
+    const wrapper = await open();
 
-    await field(wrapper, otp).setValue("12345");
+    await code(wrapper).setValue(typed);
 
-    expect(findButtons(wrapper, "Verify")[0].element.disabled).toBe(true);
+    expect(code(wrapper).element.value).toBe(kept);
+    expect(findButtons(wrapper, "Verifikasi")[0].element.disabled).toBe(kept.length !== 6);
   });
 
-  it("shows the error and keeps the OTP form closed when sending fails", async () => {
-    api.post.mockRejectedValue(rejection("Too many requests", 429));
-    const wrapper = await mountPage(EmailOtpVerificationForm, { props: { email: "budi@mail.com" } });
+  it("empties the old code after a new one is sent", async () => {
+    api.post.mockResolvedValue(ok(null));
+    const wrapper = await open();
+    await code(wrapper).setValue("111111");
 
-    await click(wrapper, "Send OTP");
+    await click(wrapper, "Kirim ulang kode");
 
-    expect(wrapper.text()).toContain("Too many requests");
-    expect(field(wrapper, otp).exists()).toBe(false);
+    expect(code(wrapper).element.value).toBe("");
+    expect(wrapper.find('[role="status"]').text()).toContain("Kode baru sudah dikirim");
+  });
+
+  it("shows the error and keeps the code form closed when sending fails", async () => {
+    api.post.mockRejectedValue(rejection("Too many OTP requests, please try again in an hour"));
+    const wrapper = await mountPage(EmailOtpVerificationForm, { props: { email } });
+
+    await click(wrapper, "Kirim kode");
+
+    expect(wrapper.text()).toContain("Coba lagi dalam satu jam");
+    expect(code(wrapper).exists()).toBe(false);
   });
 });

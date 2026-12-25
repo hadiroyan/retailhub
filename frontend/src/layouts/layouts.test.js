@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { mount, RouterLinkStub } from "@vue/test-utils";
+import { RouterLinkStub } from "@vue/test-utils";
 import { api, route, router } from "../test/mocks";
 import { click, findButtons, loginAs, mountPage, resetPage, textOf } from "../test/page";
 import { useAuthStore } from "../stores/auth";
@@ -7,7 +7,6 @@ import { useCartStore } from "../stores/cartStore";
 import { useStoreStore } from "../stores/storeStore";
 import AppFooter from "../components/layout/AppFooter.vue";
 import AuthLayout from "./AuthLayout.vue";
-import ChoiceLayout from "./ChoiceLayout.vue";
 import CustomerLayout from "./CustomerLayout.vue";
 import DashboardLayout from "./DashboardLayout.vue";
 import DefaultLayout from "./DefaultLayout.vue";
@@ -20,13 +19,16 @@ const labels = (wrapper) => wrapper.findAll("button").map(textOf);
 
 beforeEach(() => resetPage());
 
-describe.each([["AuthLayout", AuthLayout], ["ChoiceLayout", ChoiceLayout]])("%s", (_, layout) => {
-  it("shows the page content", () => {
-    expect(mount(layout, { slots: { default: "Page content" } }).text()).toContain("Page content");
+describe("AuthLayout", () => {
+  it("shows the page content and a link to the home page", async () => {
+    const wrapper = await show(AuthLayout);
+
+    expect(wrapper.find("main").text()).toBe("Page content");
+    expect(wrapper.findComponent(RouterLinkStub).props("to")).toBe("/");
   });
 
-  it("can be empty", () => {
-    expect(mount(layout).text()).not.toContain("Page content");
+  it("can be empty", async () => {
+    expect((await mountPage(AuthLayout, { realLayout: true })).text()).not.toContain("Page content");
   });
 });
 

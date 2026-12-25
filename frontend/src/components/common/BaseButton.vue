@@ -46,13 +46,13 @@ const emit = defineEmits(['click']);
 const buttonClasses = computed(() => {
     const classes = [
         'inline-flex items-center justify-center gap-2',
-        'font-semibold rounded-md transition-colors',
+        'font-semibold rounded-lg transition-colors',
         'disabled:opacity-50 disabled:cursor-not-allowed',
     ];
 
     // Variant styles
     const variantClasses = {
-        primary: 'bg-brand text-white hover:bg-brand-dark',
+        primary: 'bg-brand text-on-brand hover:bg-brand-dark',
         secondary: 'bg-ink/10 text-ink hover:bg-ink/15',
         outline: 'border border-field text-ink hover:bg-ink/5',
         danger: 'bg-danger text-white hover:bg-danger/90',

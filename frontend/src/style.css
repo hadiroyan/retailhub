@@ -13,13 +13,18 @@
 
   --color-brand: #2642a6; /* main buttons, links, active menu */
   --color-brand-dark: #1c317d; /* hover */
+  --color-brand-soft: #eaeefa; /* selected item */
+  --color-on-brand: #fff; /* text on brand */
   --color-ink: #09102a; /* text */
   --color-muted: #5d5d6f; /* secondary text */
+  --color-surface: #fff; /* inputs */
+  --color-card: #fff;
   --color-paper: #fffaf0; /* background of the shop, login and home */
   --color-line: #c7c7d1; /* dividers */
   --color-field: #74748b; /* input borders */
   --color-tag: #ffcf99; /* prices and promos only */
   --color-danger: #bd1b0f;
+  --color-success: #016630;
 }
 
 /* shortcut: gives pages that are not redesigned yet the new palette, remove once no page uses these names */
@@ -60,8 +65,32 @@
     color: var(--color-ink);
   }
 
+  /* The same names on the dark blue pages: login, register and email verification */
+  .on-dark {
+    --color-brand: #d5dcf6;
+    --color-brand-dark: #acbaec;
+    --color-brand-soft: #2642a6;
+    --color-on-brand: #09102a;
+    --color-ink: #d5dcf6;
+    --color-muted: #acbaec;
+    --color-surface: #1c317d;
+    --color-card: #132153;
+    --color-line: #2642a6;
+    --color-field: #5975d9;
+    --color-danger: #f47a71;
+    --color-success: #7bd8a0;
+    background-color: #1c317d;
+    color: var(--color-ink);
+    color-scheme: dark;
+  }
+
   button:not(:disabled) {
     cursor: pointer;
+  }
+
+  /* Edge adds its own eye button next to ours */
+  ::-ms-reveal {
+    display: none;
   }
 
   :focus-visible {

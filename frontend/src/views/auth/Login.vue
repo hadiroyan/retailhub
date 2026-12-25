@@ -1,71 +1,39 @@
 <template>
     <AuthLayout>
-        <div class="space-y-6">
-            <!-- Title -->
-            <div class="text-center">
-                <h2 class="text-3xl font-bold text-gray-900">Welcome Back</h2>
-                <p class="mt-2 text-sm text-gray-600">
-                    Sign in to your account to continue
-                </p>
-            </div>
+        <h1 class="mb-6 text-3xl leading-tight font-extrabold tracking-tight">
+            {{ t('auth.loginGreeting') }}<br />{{ t('auth.loginTitle') }}
+        </h1>
 
-            <!-- Login Form -->
-            <form @submit.prevent="handleLogin" class="space-y-4">
-                <!-- Email Input -->
-                <Input v-model="email" type="email" label="Email Address" placeholder="you@example.com"
-                    :error="emailError" required @blur="validateEmail" />
+        <form ref="form" class="space-y-4" novalidate @submit.prevent="handleLogin">
+            <Input v-model="email" type="email" :label="t('auth.email')" :placeholder="t('auth.emailExample')"
+                autocomplete="username" :error="errors.email" required />
+            <Input v-model="password" type="password" :label="t('auth.password')" autocomplete="current-password"
+                :error="errors.password" required />
 
-                <!-- Password Input -->
-                <div class="relative">
-                    <Input v-model="password" :type="showPassword ? 'text' : 'password'" label="Password"
-                        placeholder="Enter your password" :error="passwordError" required @blur="validatePassword" />
+            <p v-if="error" role="alert" class="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">
+                {{ tServer(error) }}
+            </p>
 
-                    <span class="absolute right-3 top-7 p-1 cursor-pointer z-10" @click="showPassword = !showPassword">
-                        <i :class="['fas', showPassword ? 'fa-eye' : 'fa-eye-slash']"></i>
-                    </span>
-                </div>
+            <Button type="submit" size="lg" full-width :loading="loading">{{ t('auth.login') }}</Button>
+        </form>
 
-                <!-- Error Message from Store -->
-                <div v-if="authStore.error" class="p-3 bg-red-50 border border-red-200 rounded-lg">
-                    <p class="text-sm text-red-600">{{ authStore.error }}</p>
-                </div>
-
-                <!-- Forgot Password Link -->
-                <div class="text-right">
-                    <a href="#" class="text-sm text-blue-600 hover:text-blue-700 hover:underline">
-                        Forgot password?
-                    </a>
-                </div>
-
-                <!-- Submit Button -->
-                <Button type="submit" variant="primary" size="lg" full-width :loading="authStore.loading">
-                    {{ authStore.loading ? 'Signing in...' : 'Sign In' }}
-                </Button>
-            </form>
-
-            <!-- Divider -->
-            <div class="relative">
-                <div class="absolute inset-0 flex items-center">
-                    <div class="w-full border-t border-gray-300"></div>
-                </div>
-                <div class="relative flex justify-center text-sm">
-                    <span class="px-2 bg-white text-gray-500">Don't have an account?</span>
-                </div>
-            </div>
-
-            <!-- Register Link -->
-            <Button @click="goToRegister" variant="outline" size="lg" full-width>
-                Create an Account
-            </Button>
-        </div>
+        <p class="mt-4 text-sm text-muted">
+            {{ t('auth.noAccount') }}
+            <RouterLink :to="{ name: ROUTE_NAMES.REGISTER, query: route.query }"
+                class="font-semibold text-brand underline underline-offset-2">{{ t('auth.toRegister') }}</RouterLink>
+        </p>
     </AuthLayout>
 </template>
 
 <script setup>
-import { ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref } from 'vue';
+import { storeToRefs } from 'pinia';
 import { useRoute, useRouter } from 'vue-router';
+import { t, tServer } from '../../i18n';
 import { useAuthStore } from '../../stores/auth';
+import { afterLogin } from '../../utils/afterLogin';
 import { ROUTE_NAMES } from '../../utils/constants';
+import { isValidEmail } from '../../utils/helper';
 import AuthLayout from '../../layouts/AuthLayout.vue';
 import Button from '../../components/common/BaseButton.vue';
 import Input from '../../components/common/BaseInput.vue';
@@ -73,85 +41,44 @@ import Input from '../../components/common/BaseInput.vue';
 const route = useRoute();
 const router = useRouter();
 const authStore = useAuthStore();
+const { error, loading } = storeToRefs(authStore);
 
-// Form data
+const form = ref(null);
 const email = ref('');
 const password = ref('');
+const submitted = ref(false);
 
-// Form validation errors
-const emailError = ref('');
-const passwordError = ref('');
-
-// Password visibility toggle
-const showPassword = ref(false);
-
-// Validation functions
-const validateEmail = () => {
-    if (!email.value) {
-        emailError.value = 'Email is required';
-        return false;
-    }
-
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email.value)) {
-        emailError.value = 'Please enter a valid email';
-        return false;
-    }
-
-    emailError.value = '';
-    return true;
+const emailError = () => {
+    if (!email.value) return t('auth.emailRequired');
+    return isValidEmail(email.value) ? '' : t('auth.emailInvalid');
 };
 
-const validatePassword = () => {
-    if (!password.value) {
-        passwordError.value = 'Password is required';
-        return false;
-    }
-
-    if (password.value.length < 6) {
-        passwordError.value = 'Password must be at least 6 characters';
-        return false;
-    }
-
-    passwordError.value = '';
-    return true;
+const passwordError = () => {
+    if (!password.value) return t('auth.passwordRequired');
+    return password.value.length < 8 ? t('auth.passwordShort') : '';
 };
 
-const validateForm = () => {
-    const isEmailValid = validateEmail();
-    const isPasswordValid = validatePassword();
-    return isEmailValid && isPasswordValid;
-};
+// Shown after the first submit, then updated while typing
+const errors = computed(() => (submitted.value ? { email: emailError(), password: passwordError() } : {}));
 
-// Handle login
 const handleLogin = async () => {
-    // Clear previous errors
     authStore.clearError();
+    submitted.value = true;
 
-    // Validate form
-    if (!validateForm()) {
+    if (errors.value.email || errors.value.password) {
+        await nextTick();
+        form.value.querySelector('[aria-invalid="true"]')?.focus();
         return;
     }
 
     try {
-        await authStore.login({
-            email: email.value,
-            password: password.value,
-        });
-
-        // Open the page the guest asked for, unless this role cannot open it
-        const target = route.query.redirect && router.resolve(route.query.redirect);
-        const allowed = target && (!target.meta.roles || target.meta.roles.includes(authStore.userRole));
-        router.push(allowed ? target : { name: ROUTE_NAMES.DASHBOARD });
-    } catch (error) {
-        console.error('Login failed:', error);
+        await authStore.login({ email: email.value, password: password.value });
+        router.push(afterLogin(router, route, authStore.userRole));
+    } catch (err) {
+        console.error('Login failed:', err);
     }
 };
 
-// Navigate to register
-const goToRegister = () => {
-    router.push({ name: 'register' });
-};
+// The error is shared with the register page
+onBeforeUnmount(() => authStore.clearError());
 </script>
-
-<style scoped></style>
