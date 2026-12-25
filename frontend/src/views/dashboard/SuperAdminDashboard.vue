@@ -59,7 +59,7 @@
             <PaginationBar :page="currentPage" :size="pageSize" :total="totalStores" @change="changePage" />
         </ListState>
 
-        <StatusChangeModal v-model="showStatusModal" :target-status="targetStatus" :loading="statusLoading"
+        <StatusChangeModal v-model="showStatusModal" :target-status="targetStatus" :store-name="selectedStore?.name" :loading="statusLoading"
             :error="statusError" @confirm="handleStatusChange" />
     </DashboardLayout>
 </template>
@@ -111,7 +111,5 @@ const changePage = (page) => {
     storeStore.fetchStores(page, pageSize.value);
 };
 
-onMounted(async () => {
-    await storeStore.fetchStores();
-}); 
+onMounted(() => changePage(0));
 </script>

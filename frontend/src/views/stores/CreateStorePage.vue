@@ -1,23 +1,18 @@
 <template>
     <DashboardLayout>
+        <div class="mx-auto max-w-2xl">
+            <RouterLink :to="{ name: ROUTE_NAMES.OWNER_STORES }"
+                class="mb-3 inline-flex items-center gap-2 text-sm text-muted hover:text-brand">
+                <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>{{ t('store.mine') }}
+            </RouterLink>
+            <h1 class="text-2xl font-bold">{{ t('store.create') }}</h1>
+            <p class="mt-0.5 mb-6 text-sm text-muted">{{ t('storeForm.createText') }}</p>
 
-        <!-- Header -->
-        <div class="mb-6">
-            <button @click="router.push({ name: ROUTE_NAMES.OWNER_STORES })"
-                class="flex items-center gap-2 text-sm text-gray-500 hover:text-blue-600 transition-colors mb-4">
-                <i class="fas fa-arrow-left"></i>
-                Back to My Stores
-            </button>
-            <h1 class="text-2xl font-bold text-gray-900">Create Store</h1>
-            <p class="text-sm text-gray-500 mt-0.5">Fill in the details to create your new store</p>
+            <div class="rounded-xl border border-line bg-card p-4 sm:p-6">
+                <StoreForm :loading="loading" :server-error="formError" @submit="handleSubmit"
+                    @cancel="router.push({ name: ROUTE_NAMES.OWNER_STORES })" />
+            </div>
         </div>
-
-        <!-- Form card -->
-        <div class="bg-white rounded-xl border border-gray-200 p-6 max-w-2xl">
-            <StoreForm :loading="loading" :server-error="formError" @submit="handleSubmit"
-                @cancel="router.push({ name: ROUTE_NAMES.OWNER_STORES })" />
-        </div>
-
     </DashboardLayout>
 </template>
 
@@ -29,6 +24,7 @@ import DashboardLayout from '../../layouts/DashboardLayout.vue';
 import StoreForm from '../../components/forms/StoreForm.vue';
 import { useStoreStore } from '../../stores/storeStore';
 import { ROUTE_NAMES } from '../../utils/constants';
+import { t, tServer } from '../../i18n';
 
 const router = useRouter();
 const storeStore = useStoreStore();
@@ -41,7 +37,7 @@ const handleSubmit = async (data) => {
         await storeStore.createStore(data);
         router.push({ name: ROUTE_NAMES.OWNER_STORES });
     } catch (err) {
-        formError.value = err.response?.data?.message || 'Failed to create store';
+        formError.value = tServer(err.response?.data?.message) ?? t('storeForm.createFailed');
     }
 };
 </script>

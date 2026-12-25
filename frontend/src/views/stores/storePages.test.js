@@ -756,11 +756,23 @@ describe("EditStorePage", () => {
     expect(api.get).toHaveBeenCalledWith("/api/v1/stores", { params: { page: 0, size: 100 } });
   });
 
+  it("can try again when the stores could not be loaded", async () => {
+    api.get.mockRejectedValue(rejection("Server error", 500));
+    const wrapper = await mountPage(EditStorePage);
+    expect(wrapper.text()).toContain("Server error");
+    expect(wrapper.text()).not.toContain("Store not found");
+
+    answerGet({ "/api/v1/stores": pageOf([store]) });
+    await click(wrapper, "Try again");
+
+    expect(field(wrapper, "e.g. Shoes Store Jakarta").element.value).toBe("Toko A");
+  });
+
   it("shows no form for a store the owner does not have", async () => {
     answerGet({ "/api/v1/stores": pageOf([{ ...store, id: "other" }]) });
     const wrapper = await mountPage(EditStorePage);
 
-    expect(wrapper.text()).toContain("Store not found.");
+    expect(wrapper.text()).toContain("Store not found");
     expect(wrapper.find("form").exists()).toBe(false);
   });
 });
@@ -783,6 +795,25 @@ describe("StoreSettingPage", () => {
 
   it("shows the error in place of the form when the store cannot be loaded", async () => {
     api.get.mockRejectedValue(rejection("Store not found", 404));
+    const wrapper = await mountPage(StoreSettingPage);
+
+    expect(wrapper.text()).toContain("Store not found");
+    expect(wrapper.find("form").exists()).toBe(false);
+  });
+
+  it("says that the change is saved until something is typed", async () => {
+    api.put.mockResolvedValue(ok(store));
+    const wrapper = await mountPage(StoreSettingPage);
+
+    await submit(wrapper);
+    expect(wrapper.text()).toContain("Changes saved.");
+    await field(wrapper, "e.g. Shoes Store Jakarta").setValue("Toko B");
+
+    expect(wrapper.text()).not.toContain("Changes saved.");
+  });
+
+  it("never shows another store that was open before", async () => {
+    useStoreStore().setActiveStore({ ...store, id: "other", name: "Toko Lain" });
     const wrapper = await mountPage(StoreSettingPage);
 
     expect(wrapper.text()).toContain("Store not found");
@@ -844,7 +875,7 @@ describe("StoreSettingPage", () => {
     const wrapper = await mountPage(StoreSettingPage);
 
     expect(wrapper.findAll("button")).toHaveLength(0);
-    expect(wrapper.text()).toContain("Store not found.");
+    expect(wrapper.text()).toContain("Store not found");
   });
 });
 

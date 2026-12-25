@@ -299,6 +299,9 @@ describe("StoreCard", () => {
 });
 
 describe("StoreForm", () => {
+  beforeEach(() => setLocale("en"));
+  afterEach(() => setLocale("id"));
+
   const initialData = { name: "Toko A", description: null, address: "Jakarta", phone: "0812", email: "a@mail.com" };
 
   it("submits the edited store", async () => {
@@ -312,7 +315,7 @@ describe("StoreForm", () => {
 
   it.each([
     ["an empty name", { ...initialData, name: "  " }, "Store name is required"],
-    ["a wrong email", { ...initialData, email: "wrong" }, "Invalid email format"],
+    ["a wrong email", { ...initialData, email: "wrong" }, "This email is not valid."],
   ])("does not submit %s", async (_, data, message) => {
     const wrapper = mount(StoreForm, { props: { initialData: data } });
 
@@ -320,6 +323,15 @@ describe("StoreForm", () => {
 
     expect(wrapper.emitted("submit")).toBeUndefined();
     expect(wrapper.text()).toContain(message);
+  });
+
+  it("keeps what was typed when the store changes", async () => {
+    const wrapper = mount(StoreForm, { props: { initialData } });
+    await field(wrapper, "e.g. Shoes Store Jakarta").setValue("Toko B");
+
+    await wrapper.setProps({ initialData: { ...initialData, status: "CLOSED" } });
+
+    expect(field(wrapper, "e.g. Shoes Store Jakarta").element.value).toBe("Toko B");
   });
 
   it("cancels without submitting and shows a server error", async () => {

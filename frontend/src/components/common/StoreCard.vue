@@ -1,36 +1,20 @@
 <template>
-    <div
-        class="bg-white rounded-xl border border-gray-200 p-5 hover:shadow-md hover:border-blue-200 transition-all duration-200">
-
-        <!-- Header -->
-        <div class="flex items-start justify-between mb-3">
-            <div class="flex-1 min-w-0">
-                <h3 class="font-semibold text-gray-900 truncate">{{ store.name }}</h3>
-                <p class="text-xs text-gray-400 mt-0.5">{{ store.slug }}</p>
+    <article class="flex flex-col rounded-xl border border-line bg-card p-4">
+        <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0">
+                <h2 class="font-semibold wrap-anywhere">{{ store.name }}</h2>
+                <p class="truncate text-xs text-muted">{{ store.slug }}</p>
             </div>
-            <StatusLabel :status="store.status" class="ml-2 shrink-0" />
+            <StatusLabel :status="store.status" class="shrink-0" />
         </div>
-
-        <!-- Description -->
-        <p v-if="store.description" class="text-sm text-gray-500 line-clamp-2 mb-4">
-            {{ store.description }}
+        <p v-if="store.description" class="mt-3 line-clamp-2 text-sm text-muted">{{ store.description }}</p>
+        <p class="mt-3 mb-4 line-clamp-2 text-sm wrap-anywhere" :class="store.address ? '' : 'text-muted'">
+            {{ store.address || t('store.noAddress') }}
         </p>
-        <div v-else class="mb-4"></div>
-
-        <!-- Footer -->
-        <div class="flex items-center justify-between pt-3 border-t border-gray-100">
-            <div class="flex items-center gap-1 text-xs text-gray-400">
-                <i class="fas fa-map-marker-alt"></i>
-                <span class="truncate max-w-32">{{ store.address || t('store.noAddress') }}</span>
-            </div>
-
-            <!-- Actions -->
-            <div class="flex items-center gap-1">
-                <slot name="actions"></slot>
-            </div>
+        <div class="mt-auto flex items-center gap-1 border-t border-line/60 pt-3">
+            <slot name="actions"></slot>
         </div>
-
-    </div>
+    </article>
 </template>
 
 <script setup>

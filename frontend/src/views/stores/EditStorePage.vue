@@ -1,33 +1,21 @@
 <template>
     <DashboardLayout>
+        <div class="mx-auto max-w-2xl">
+            <RouterLink :to="{ name: ROUTE_NAMES.OWNER_STORES }"
+                class="mb-3 inline-flex items-center gap-2 text-sm text-muted hover:text-brand">
+                <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>{{ t('store.mine') }}
+            </RouterLink>
+            <h1 class="text-2xl font-bold">{{ t('storeForm.edit') }}</h1>
+            <p class="mt-0.5 mb-6 text-sm text-muted">{{ t('storeForm.editText') }}</p>
 
-        <!-- Header -->
-        <div class="mb-6">
-            <button @click="router.push({ name: ROUTE_NAMES.OWNER_STORES })"
-                class="flex items-center gap-2 text-sm text-gray-500 hover:text-blue-600 transition-colors mb-4">
-                <i class="fas fa-arrow-left"></i>
-                Back to My Stores
-            </button>
-            <h1 class="text-2xl font-bold text-gray-900">Edit Store</h1>
-            <p class="text-sm text-gray-500 mt-0.5">Update your store information</p>
+            <ListState :loading="loadingStore" :error="loadError" :empty="!currentStore" icon="fa-store"
+                :title="tServer('Store not found')" :text="t('dashboard.notFoundText')" @retry="load">
+                <div class="rounded-xl border border-line bg-card p-4 sm:p-6">
+                    <StoreForm :initial-data="currentStore" :loading="loading" :server-error="formError" is-edit
+                        @submit="handleSubmit" @cancel="router.push({ name: ROUTE_NAMES.OWNER_STORES })" />
+                </div>
+            </ListState>
         </div>
-
-        <!-- Loading store data -->
-        <div v-if="loadingStore" class="flex items-center justify-center py-20">
-            <i class="fas fa-spinner fa-spin text-blue-600 text-2xl"></i>
-        </div>
-
-        <!-- Store not found -->
-        <div v-else-if="!currentStore" class="p-4 bg-red-50 border border-red-200 rounded-lg text-sm text-red-600">
-            Store not found.
-        </div>
-
-        <!-- Form card -->
-        <div v-else class="bg-white rounded-xl border border-gray-200 p-6 max-w-2xl">
-            <StoreForm :initial-data="currentStore" :loading="loading" :server-error="formError" :is-edit="true"
-                @submit="handleSubmit" @cancel="router.push({ name: ROUTE_NAMES.OWNER_STORES })" />
-        </div>
-
     </DashboardLayout>
 </template>
 
@@ -36,16 +24,19 @@ import { ref, onMounted, computed } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { storeToRefs } from 'pinia';
 import DashboardLayout from '../../layouts/DashboardLayout.vue';
+import ListState from '../../components/common/ListState.vue';
 import StoreForm from '../../components/forms/StoreForm.vue';
 import { useStoreStore } from '../../stores/storeStore';
 import { ROUTE_NAMES } from '../../utils/constants';
+import { t, tServer } from '../../i18n';
 
 const router = useRouter();
 const route = useRoute();
 const storeStore = useStoreStore();
-const { stores, loading } = storeToRefs(storeStore);
+const { stores, loading, error } = storeToRefs(storeStore);
 
 const loadingStore = ref(true);
+const loadError = ref(null);
 const formError = ref(null);
 const storeId = route.params.id;
 
@@ -54,13 +45,17 @@ const currentStore = computed(() =>
     stores.value.find((s) => s.id === storeId) || null
 );
 
-onMounted(async () => {
+const load = async () => {
+    loadingStore.value = true;
     // The store is not in the list yet (accessed directly via URL): fetch all stores of the owner
     if (!currentStore.value) {
         await storeStore.fetchStores(0, 100);
+        loadError.value = error.value;
     }
     loadingStore.value = false;
-});
+};
+
+onMounted(load);
 
 const handleSubmit = async (data) => {
     formError.value = null;
@@ -68,7 +63,7 @@ const handleSubmit = async (data) => {
         await storeStore.updateStore(storeId, data);
         router.push({ name: ROUTE_NAMES.OWNER_STORES });
     } catch (err) {
-        formError.value = err.response?.data?.message || 'Failed to update store';
+        formError.value = tServer(err.response?.data?.message) ?? t('storeForm.saveFailed');
     }
 };
 </script>

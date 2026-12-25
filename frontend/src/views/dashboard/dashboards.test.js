@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { flushPromises } from "@vue/test-utils";
 import { setLocale } from "../../i18n";
 import { api, router } from "../../test/mocks";
 import {
@@ -57,6 +58,19 @@ describe("OwnerDashboard", () => {
     expect(wrapper.text()).toContain("No stores yet");
   });
 
+  it("shows the page before it when the last store of a page is deleted", async () => {
+    answerGet({ [url]: pageOf([store()], 11) });
+    api.delete.mockResolvedValue(ok(null));
+    const wrapper = await mountPage(OwnerDashboard);
+    await click(wrapper, "Next page");
+
+    await wrapper.find(".fa-trash").trigger("click");
+    await flushPromises();
+    await click(wrapper, "Delete");
+
+    expect(api.get.mock.lastCall[1].params.page).toBe(0);
+  });
+
   it("offers delete for an active store but not for a suspended one", async () => {
     expect((await mountPage(OwnerDashboard)).find(".fa-trash").exists()).toBe(true);
 
@@ -109,6 +123,7 @@ describe("SuperAdminDashboard", () => {
     const wrapper = await mountPage(SuperAdminDashboard);
 
     await click(wrapper, action);
+    expect(wrapper.find("dialog").text()).toContain("Toko A");
     expect(api.patch).not.toHaveBeenCalled();
     await click(wrapper, confirm);
 

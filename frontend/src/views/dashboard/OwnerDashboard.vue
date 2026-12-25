@@ -21,7 +21,7 @@
             <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                 <StoreCard v-for="store in stores" :key="store.id" :store="store">
                     <template #actions>
-                        <BaseButton variant="outline" size="sm" @click="goToStore(store)">
+                        <BaseButton variant="outline" size="sm" class="mr-auto" @click="goToStore(store)">
                             {{ t('store.manage') }}
                         </BaseButton>
                         <button type="button" class="icon-button" :title="t('common.edit')" @click="openEdit(store)">
@@ -93,6 +93,8 @@ const handleDelete = async () => {
         await storeStore.deleteStore(selectedStore.value.id);
         showDeleteModal.value = false;
         selectedStore.value = null;
+        // The last store of this page is gone: show the page before it
+        if (!stores.value.length && currentPage.value > 0) changePage(currentPage.value - 1);
     } catch (err) {
         deleteError.value = tServer(err.response?.data?.message) ?? t('store.deleteFailed');
     } finally {
