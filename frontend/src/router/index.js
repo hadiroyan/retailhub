@@ -1,6 +1,7 @@
 import { watch } from "vue";
 import { createRouter, createWebHistory } from "vue-router";
 import { ROUTE_PATHS, ROUTE_NAMES } from "../utils/constants";
+import { scrollBehavior } from "../utils/scroll";
 import { useAuthStore } from "../stores/auth";
 import { locale, t } from "../i18n";
 
@@ -411,6 +412,7 @@ const SHOP_PAGES = [ROUTE_NAMES.EXPLORE, ROUTE_NAMES.STORE_DETAIL, ROUTE_NAMES.P
 const router = createRouter({
   history: createWebHistory(),
   routes,
+  scrollBehavior,
 });
 
 router.beforeEach(async (to, from) => {
@@ -461,7 +463,6 @@ watch(locale, setTitle);
 
 router.afterEach((to, from) => {
   setTitle();
-  window.scrollTo(0, 0);
   console.log(`Navigated from ${from.path} to ${to.path}`);
 });
 

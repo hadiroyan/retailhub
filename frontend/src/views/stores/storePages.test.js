@@ -474,6 +474,7 @@ describe("ProductListPage form and images", () => {
     await click(wrapper, "Manage Images");
 
     expect(findButtons(wrapper, "Upload")[0].element.disabled).toBe(true);
+    expect(wrapper.find("#product-image-hint").text()).toContain("1:1");
   });
 
   it("keeps the image when the server refuses to delete it", async () => {

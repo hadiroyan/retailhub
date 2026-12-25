@@ -163,9 +163,9 @@
             <p class="mb-3 text-muted">{{ t('product.imageCount', { count: selectedProduct?.imageUrls?.length || 0 }) }}</p>
             <ul v-if="selectedProduct?.imageUrls?.length" class="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
                 <li v-for="(image, index) in selectedProduct.imageUrls" :key="image.publicId"
-                    class="relative aspect-square overflow-hidden rounded-lg bg-ink/5">
+                    class="relative aspect-square overflow-hidden rounded-lg border border-line bg-white">
                     <img :src="image.url" :alt="t('product.image', { number: index + 1 })"
-                        class="size-full object-cover" />
+                        class="size-full object-contain" />
                     <span v-if="index === 0"
                         class="absolute bottom-1.5 left-1.5 rounded bg-card px-1.5 py-0.5 text-xs font-medium">
                         {{ t('product.mainImage') }}
@@ -181,8 +181,9 @@
 
             <div v-if="(selectedProduct?.imageUrls?.length || 0) < 5">
                 <label class="form-label" for="product-image">{{ t('product.uploadLabel') }}</label>
+                <p id="product-image-hint" class="mb-2 text-muted">{{ t('product.uploadHint') }}</p>
                 <div class="flex flex-wrap items-center gap-3">
-                    <input id="product-image" ref="fileInputRef" type="file" accept="image/jpeg,image/png,image/webp"
+                    <input id="product-image" aria-describedby="product-image-hint" ref="fileInputRef" type="file" accept="image/jpeg,image/png,image/webp"
                         class="min-w-0 flex-1 text-sm text-muted file:mr-3 file:rounded-lg file:border file:border-field file:bg-transparent file:px-3 file:py-2 file:font-medium file:text-ink"
                         @change="handleFileSelect" />
                     <BaseButton :disabled="!selectedFile" :loading="imageLoading" @click="handleUploadImage">

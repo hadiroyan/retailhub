@@ -210,8 +210,11 @@ describe("ExplorePage", () => {
     answerGet({ [url]: pageOf([shoes]) });
     const wrapper = await mountPage(ExplorePage);
 
-    expect(findButtons(wrapper, "Login")[0].element.disabled).toBe(true);
     expect(findButtons(wrapper, "Add")).toHaveLength(0);
+    await click(wrapper, "Log in to buy");
+
+    expect(router.push).toHaveBeenCalledExactlyOnceWith({ name: "login" });
+    expect(useCartStore().items).toEqual([]);
   });
 });
 
@@ -274,14 +277,48 @@ describe("ProductDetailPage", () => {
     expect(addButton(wrapper)).toBeUndefined();
   });
 
-  it("shows no product when it is not found", async () => {
-    answerGet({ [storeUrl]: storeA });
+  it("says that a product does not exist, without a retry", async () => {
+    api.get.mockResolvedValueOnce(ok(storeA)).mockRejectedValueOnce(rejection("Product not found", 404));
     const wrapper = await mountPage(ProductDetailPage);
 
-    expect(wrapper.text()).not.toContain("Sepatu");
-    await click(wrapper, "Go back");
+    expect(wrapper.text()).toContain("Product not found");
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+  });
 
+  it("does not say so when the server fails, and tries again", async () => {
+    api.get.mockRejectedValueOnce(rejection("Server error", 500));
+    const wrapper = await mountPage(ProductDetailPage);
+    expect(wrapper.text()).not.toContain("Product not found");
+
+    answerGet({ [storeUrl]: storeA, [productUrl]: shoes });
+    await click(wrapper, "Try again");
+
+    expect(wrapper.text()).toContain("Sepatu");
+  });
+
+  it("goes back in the app, or to Explore when the page was opened from a link", async () => {
+    answerGet({ [storeUrl]: storeA, [productUrl]: shoes });
+    const wrapper = await mountPage(ProductDetailPage);
+
+    await click(wrapper, "Go back");
+    expect(router.back).not.toHaveBeenCalled();
+    expect(router.push).toHaveBeenCalledExactlyOnceWith({ name: "explore" });
+
+    window.history.replaceState({ back: "/explore?q=sepatu" }, "");
+    await click(wrapper, "Go back");
+    window.history.replaceState(null, "");
     expect(router.back).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the photo that is chosen", async () => {
+    const imageUrls = ["https://cdn.test/a.png", "https://cdn.test/b.png"];
+    answerGet({ [storeUrl]: storeA, [productUrl]: { ...shoes, imageUrls } });
+    const wrapper = await mountPage(ProductDetailPage);
+    expect(wrapper.find("img").attributes("src")).toBe(imageUrls[0]);
+
+    await wrapper.find('[aria-label="Image 2"]').trigger("click");
+
+    expect(wrapper.find("img").attributes("src")).toBe(imageUrls[1]);
   });
 });
 
