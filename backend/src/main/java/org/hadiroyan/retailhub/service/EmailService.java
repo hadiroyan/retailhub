@@ -3,6 +3,8 @@ package org.hadiroyan.retailhub.service;
 import io.quarkus.mailer.Mail;
 import io.quarkus.mailer.Mailer;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.event.Observes;
+import jakarta.enterprise.event.TransactionPhase;
 import jakarta.inject.Inject;
 import org.jboss.logging.Logger;
 
@@ -13,6 +15,14 @@ public class EmailService {
 
     @Inject
     Mailer mailer;
+
+    public record OtpCreated(String to, String fullName, String otp) {
+    }
+
+    // After commit: a slow mail server must not hold a database connection
+    void onOtpCreated(@Observes(during = TransactionPhase.AFTER_SUCCESS) OtpCreated event) {
+        sendVerificationEmail(event.to(), event.fullName(), event.otp());
+    }
 
     public void sendVerificationEmail(String to, String fullName, String otp) {
         LOG.debugf("action=SEND_VERIFICATION_EMAIL_START to=%s", to);

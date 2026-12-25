@@ -38,6 +38,7 @@ import org.hadiroyan.retailhub.utils.ValidationUtils;
 import org.jboss.logging.Logger;
 
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.event.Event;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
 import jakarta.transaction.Transactional;
@@ -67,7 +68,7 @@ public class AuthService {
     EmailVerificationTokenRepository tokenRepository;
 
     @Inject
-    EmailService emailService;
+    Event<EmailService.OtpCreated> otpCreated;
 
     @Inject
     EntityManager entityManager;
@@ -356,7 +357,7 @@ public class AuthService {
         token.expiresAt = LocalDateTime.now().plusMinutes(otpExpiryMinutes);
         token.persist();
 
-        emailService.sendVerificationEmail(user.email, user.fullName, otp);
+        otpCreated.fire(new EmailService.OtpCreated(user.email, user.fullName, otp));
         otpRateLimiter.increment(user.id);
 
         LOG.infof("action=OTP_GENERATED email=%s", user.email);

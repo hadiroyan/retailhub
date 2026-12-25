@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.hadiroyan.retailhub.util.TestConstanst.OWNER_EMAIL;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -39,6 +40,11 @@ import org.hadiroyan.retailhub.repository.UserRepository;
 import org.hadiroyan.retailhub.repository.UserRoleRepository;
 import org.junit.jupiter.api.Test;
 
+import io.quarkiverse.mailpit.test.InjectMailbox;
+import io.quarkiverse.mailpit.test.Mailbox;
+import io.quarkiverse.mailpit.test.WithMailbox;
+import io.quarkiverse.mailpit.test.model.Message;
+import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
@@ -47,6 +53,7 @@ import org.hadiroyan.retailhub.dto.request.ChangePasswordRequest;
 import org.hadiroyan.retailhub.dto.request.UpdateProfileRequest;
 
 @QuarkusTest
+@WithMailbox
 public class AuthServiceTest {
 
     @Inject
@@ -72,6 +79,9 @@ public class AuthServiceTest {
 
     @Inject
     OtpRateLimiter otpRateLimiter;
+
+    @InjectMailbox
+    Mailbox mailbox;
 
     @Test
     void should_success_login_with_valid_credentials() {
@@ -389,6 +399,10 @@ public class AuthServiceTest {
         resetVerifiedState(user.id, user.email);
     }
 
+    private List<Message> otpEmails() {
+        return mailbox.find("to:" + CUSTOMER_EMAIL, 0, 10);
+    }
+
     private String activeOtp(User user) {
         return emailVerificationTokenRepository.findLatestActiveByUserId(user.id).orElseThrow().otp;
     }
@@ -560,6 +574,38 @@ public class AuthServiceTest {
 
         assertTrue(emailVerificationTokenRepository.findLatestActiveByUserId(user.id).isEmpty());
         otpRateLimiter.reset(user.id);
+    }
+
+    @Test
+    void should_send_otp_email_only_after_commit() {
+        User user = userRepository.findByEmail(CUSTOMER_EMAIL).orElseThrow();
+        mailbox.clear();
+
+        QuarkusTransaction.requiringNew().run(() -> {
+            authService.generateAndSendOtp(user);
+            assertEquals(0, otpEmails().size());
+        });
+
+        assertEquals(1, otpEmails().size());
+        assertTrue(mailbox.findFirst("to:" + CUSTOMER_EMAIL).getText().contains(activeOtp(user)));
+
+        resetVerifiedState(user.id, user.email);
+    }
+
+    @Test
+    void should_not_send_otp_email_when_the_transaction_rolls_back() {
+        User user = userRepository.findByEmail(CUSTOMER_EMAIL).orElseThrow();
+        mailbox.clear();
+
+        assertThrows(IllegalStateException.class, () -> QuarkusTransaction.requiringNew().run(() -> {
+            authService.generateAndSendOtp(user);
+            throw new IllegalStateException("rollback");
+        }));
+
+        assertEquals(0, otpEmails().size());
+        assertTrue(emailVerificationTokenRepository.findLatestActiveByUserId(user.id).isEmpty());
+
+        resetVerifiedState(user.id, user.email);
     }
 
     // updateProfile
