@@ -1,10 +1,12 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mount } from "@vue/test-utils";
+import { locale, setLocale } from "../i18n";
 import { api } from "../test/mocks";
 import { click, field, findButtons, mountPage, ok, rejection, resetPage, submit, textOf } from "../test/page";
 import BaseButton from "./common/BaseButton.vue";
 import BaseCard from "./common/BaseCard.vue";
 import BaseInput from "./common/BaseInput.vue";
+import LanguageSwitcher from "./common/LanguageSwitcher.vue";
 import StoreCard from "./common/StoreCard.vue";
 import StoreStatusBadge from "./common/StoreStatusBadge.vue";
 import EmailOtpVerificationForm from "./forms/EmailOtpVerificationForm.vue";
@@ -66,6 +68,48 @@ describe("BaseInput", () => {
 
     expect(wrapper.text()).toContain("Name is required");
     expect(wrapper.text()).not.toContain("Full name");
+  });
+
+  it("links the label and the error to its own input", () => {
+    const wrapper = mount({
+      components: { BaseInput },
+      template: `<BaseInput label="Email" error="Wrong email" /><BaseInput label="Name" />`,
+    });
+    const [email, name] = wrapper.findAll("input").map((input) => input.attributes());
+    const [emailLabel, nameLabel] = wrapper.findAll("label").map((label) => label.attributes("for"));
+
+    expect([emailLabel, nameLabel]).toEqual([email.id, name.id]);
+    expect(email.id).not.toBe(name.id);
+    expect(email["aria-invalid"]).toBe("true");
+    expect(wrapper.find(`[id="${email["aria-describedby"]}"]`).text()).toBe("Wrong email");
+    expect(name["aria-invalid"]).toBe("false");
+    expect(name["aria-describedby"]).toBeUndefined();
+  });
+});
+
+describe("LanguageSwitcher", () => {
+  afterEach(() => setLocale("id"));
+
+  const pressed = (wrapper) => wrapper.findAll("button").map((button) => button.attributes("aria-pressed"));
+
+  it("switches the language and marks the active one", async () => {
+    const wrapper = mount(LanguageSwitcher);
+    expect(pressed(wrapper)).toEqual(["true", "false"]);
+
+    await click(wrapper, "English");
+
+    expect(locale.value).toBe("en");
+    expect(pressed(wrapper)).toEqual(["false", "true"]);
+    expect(wrapper.attributes("aria-label")).toBe("Language");
+  });
+
+  it("changes nothing when the active language is chosen again", async () => {
+    const wrapper = mount(LanguageSwitcher);
+
+    await click(wrapper, "Bahasa Indonesia");
+
+    expect(locale.value).toBe("id");
+    expect(pressed(wrapper)).toEqual(["true", "false"]);
   });
 });
 

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setLocale } from "../i18n";
 import {
   debounce,
   formatCurrency,
@@ -21,8 +22,16 @@ describe("formatCurrency", () => {
 });
 
 describe("formatDate", () => {
+  afterEach(() => setLocale("id"));
+
   it("formats a date in Indonesian", () => {
     expect(formatDate("2026-08-17T10:00:00")).toBe("17 Agustus 2026");
+  });
+
+  it("formats a date in English when English is chosen", () => {
+    setLocale("en");
+
+    expect(formatDate("2026-08-17T10:00:00")).toBe("17 August 2026");
   });
 
   it("throws on an invalid date", () => {

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { mount } from "@vue/test-utils";
+import { mount, RouterLinkStub } from "@vue/test-utils";
 import { api, route, router } from "../test/mocks";
 import { click, findButtons, loginAs, mountPage, resetPage, textOf } from "../test/page";
 import { useAuthStore } from "../stores/auth";
@@ -83,23 +83,19 @@ describe("CustomerLayout cart badge", () => {
 });
 
 describe("AppFooter", () => {
+  const links = (wrapper) => wrapper.findAllComponents(RouterLinkStub).map((link) => [link.text(), link.props("to")]);
+
   it("offers products to a logged in user", async () => {
     loginAs("CUSTOMER");
-    const wrapper = await mountPage(AppFooter);
 
-    await click(wrapper, "Explore Products");
-
-    expect(router.push).toHaveBeenCalledWith({ name: "explore" });
-    expect(findButtons(wrapper, "Login")).toHaveLength(0);
+    expect(links(await mountPage(AppFooter))).toEqual([["Jelajahi produk", { name: "explore" }]]);
   });
 
   it("offers login and register to a guest", async () => {
-    const wrapper = await mountPage(AppFooter);
-
-    await click(wrapper, "Register");
-
-    expect(router.push).toHaveBeenCalledWith({ name: "register" });
-    expect(findButtons(wrapper, "Explore Products")).toHaveLength(0);
+    expect(links(await mountPage(AppFooter))).toEqual([
+      ["Masuk", { name: "login" }],
+      ["Daftar", { name: "register" }],
+    ]);
   });
 });
 

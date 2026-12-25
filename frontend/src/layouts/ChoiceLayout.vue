@@ -1,5 +1,5 @@
 <template>
-    <div class="min-h-screen bg-indigo-50 flex items-center justify-center px-4 py-8">
+    <div class="min-h-screen bg-paper flex items-center justify-center px-4 py-8">
         <div class="w-full max-w-4xl"> 
 
             <!-- Content (NO CARD WRAPPER) -->

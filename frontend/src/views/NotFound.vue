@@ -1,5 +1,5 @@
 <template>
-    <div class="min-h-screen bg-gray-50 flex items-center justify-center px-4">
+    <div class="min-h-screen bg-paper flex items-center justify-center px-4">
         <div class="max-w-lg w-full text-center">
             <h1 class="text-9xl font-bold text-blue-600 mb-4">
                 404!

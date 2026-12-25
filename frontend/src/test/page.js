@@ -1,6 +1,6 @@
 import { afterEach, vi } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
-import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
+import { enableAutoUnmount, flushPromises, mount, RouterLinkStub } from "@vue/test-utils";
 import { useAuthStore } from "../stores/auth";
 import { api, route } from "./mocks";
 
@@ -45,7 +45,7 @@ export async function mountPage(page, { realLayout = false, ...options } = {}) {
   const wrapper = mount(page, {
     ...options,
     global: {
-      stubs: { teleport: true, ...(realLayout ? {} : layouts) },
+      stubs: { teleport: true, RouterLink: RouterLinkStub, ...(realLayout ? {} : layouts) },
     },
   });
   await flushPromises();

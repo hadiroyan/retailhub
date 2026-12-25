@@ -1,29 +1,30 @@
 <template>
     <div class="w-full">
         <!-- Label -->
-        <label v-if="label" class="block text-sm font-medium text-gray-700 mb-1">
+        <label v-if="label" :for="id" class="block text-sm font-medium text-ink mb-1">
             {{ label }}
-            <span v-if="required" class="text-red-500">*</span>
+            <span v-if="required" class="text-danger" aria-hidden="true">*</span>
         </label>
 
         <!-- Input field -->
-        <input :type="type" :value="modelValue" :placeholder="placeholder" :disabled="disabled" :required="required"
+        <input :id="id" :type="type" :value="modelValue" :placeholder="placeholder" :disabled="disabled"
+            :required="required" :aria-invalid="!!error" :aria-describedby="error || helpText ? messageId : undefined"
             :class="inputClasses" @input="handleInput" />
 
         <!-- Help text -->
-        <p v-if="helpText && !error" class="mt-1 text-sm text-gray-500">
+        <p v-if="helpText && !error" :id="messageId" class="mt-1 text-sm text-muted">
             {{ helpText }}
         </p>
 
         <!-- Error message -->
-        <p v-if="error" class="mt-1 text-sm text-red-600">
+        <p v-if="error" :id="messageId" class="mt-1 text-sm text-danger">
             {{ error }}
         </p>
     </div>
 </template>
 
 <script setup>
-import { computed } from 'vue';
+import { computed, useId } from 'vue';
 
 const props = defineProps({
     modelValue: {
@@ -62,19 +63,16 @@ const props = defineProps({
 
 const emit = defineEmits(['update:modelValue']);
 
+const id = useId();
+const messageId = `${id}-message`;
+
 const inputClasses = computed(() => {
     const classes = [
-        'w-full px-4 py-2 rounded-lg border',
-        'transition-colors duration-200',
-        'focus:outline-none focus:ring-2 focus:ring-offset-1',
-        'disabled:bg-gray-100 disabled:cursor-not-allowed',
+        // 16px text on phones: iOS zooms the page into smaller inputs
+        'w-full h-10 px-3 rounded-md border bg-white text-base sm:text-sm placeholder:text-muted/90',
+        'disabled:bg-ink/5 disabled:text-muted disabled:cursor-not-allowed',
+        props.error ? 'border-danger' : 'border-field',
     ];
-
-    if (props.error) {
-        classes.push('border-red-500 focus:ring-red-500 focus:border-red-500');
-    } else {
-        classes.push('border-gray-300 focus:ring-blue-500 focus:border-blue-500');
-    }
 
     return classes.join(' ');
 });

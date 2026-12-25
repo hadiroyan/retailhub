@@ -1,7 +1,7 @@
 <template>
     <DefaultLayout>
         <!-- Hero Section -->
-        <section class="bg-linear-to-br from-blue-50 to-indigo-100 py-20">
+        <section class="bg-paper py-20">
             <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                 <div class="text-center">
                     <!-- Hero Title -->
@@ -83,7 +83,7 @@
             </div>
         </section>
 
-        <section class="py-20 bg-gray-50">
+        <section class="py-20 bg-paper">
             <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                 <div class="text-center mb-16">
                     <h2 class="text-4xl font-bold text-gray-900 mb-4">

@@ -1,1 +1,71 @@
 @import "tailwindcss";
+
+@font-face {
+  font-family: "Archivo";
+  src: url("./assets/fonts/archivo.woff2") format("woff2");
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+}
+
+@theme {
+  --font-sans: "Archivo", ui-sans-serif, system-ui, sans-serif;
+
+  --color-brand: #2642a6; /* main buttons, links, active menu */
+  --color-brand-dark: #1c317d; /* hover */
+  --color-ink: #09102a; /* text */
+  --color-muted: #5d5d6f; /* secondary text */
+  --color-paper: #fffaf0; /* background of the shop, login and home */
+  --color-line: #c7c7d1; /* dividers */
+  --color-field: #74748b; /* input borders */
+  --color-tag: #ffcf99; /* prices and promos only */
+  --color-danger: #bd1b0f;
+}
+
+/* shortcut: gives pages that are not redesigned yet the new palette, remove once no page uses these names */
+@theme {
+  --color-blue-50: #eaeefa;
+  --color-blue-100: #d5dcf6;
+  --color-blue-200: #acbaec;
+  --color-blue-400: #5975d9;
+  --color-blue-500: #2f52d0;
+  --color-blue-600: #2642a6;
+  --color-blue-700: #1c317d;
+  --color-indigo-50: #eaeefa;
+  --color-indigo-100: #d5dcf6;
+  --color-indigo-500: #2f52d0;
+  --color-indigo-700: #1c317d;
+  --color-gray-50: #f1f1f3;
+  --color-gray-100: #e3e3e8;
+  --color-gray-200: #c7c7d1;
+  --color-gray-300: #acacb9;
+  --color-gray-400: #9090a2;
+  --color-gray-500: #74748b;
+  --color-gray-600: #5d5d6f;
+  --color-gray-700: #464653;
+  --color-gray-800: #2e2e38;
+  --color-gray-900: #17171c;
+  --color-red-50: #fde9e7;
+  --color-red-100: #fbd3d0;
+  --color-red-200: #f7a6a1;
+  --color-red-400: #f04e42;
+  --color-red-500: #ec2213;
+  --color-red-600: #bd1b0f;
+  --color-red-700: #8e140b;
+}
+
+@layer base {
+  body {
+    background-color: var(--color-paper);
+    color: var(--color-ink);
+  }
+
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+  }
+}
