@@ -19,4 +19,13 @@ export default [
   [/^Failed to fetch user data\.$/, "Gagal memuat data akunmu. Coba lagi."],
   [/^Failed to send OTP$/, "Gagal mengirim kode. Coba lagi."],
   [/^Failed to verify email$/, "Gagal memverifikasi email. Coba lagi."],
+  [/^Supplier with this name already exists$/, "Nama supplier ini sudah dipakai."],
+  [/^Supplier is used in a purchase order.*$/, "Supplier ini dipakai di pembelian stok, jadi tidak bisa dihapus."],
+  [/^Store has orders and cannot be deleted.*$/, "Toko ini punya pesanan, jadi tidak bisa dihapus. Tutup tokonya untuk menyembunyikannya."],
+  [/^SKU already exists$/, "SKU ini sudah dipakai produk lain."],
+  [/^File size exceeds 5MB limit$/, "Ukuran foto lebih dari 5 MB."],
+  [/^Invalid file type.*$/, "Foto harus berformat JPEG, PNG, atau WEBP."],
+  [/^No permission.*$/, "Kamu tidak punya akses untuk ini."],
+  [/^Failed to fetch .*$/, "Gagal memuat data. Coba lagi."],
+  [/^Failed to load .*$/, "Gagal memuat data. Coba lagi."],
 ];

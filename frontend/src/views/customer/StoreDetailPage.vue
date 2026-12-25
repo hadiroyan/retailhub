@@ -15,7 +15,7 @@
                         <div>
                             <div class="flex items-center gap-3 mb-2">
                                 <h1 class="text-2xl font-bold text-gray-900">{{ store.name }}</h1>
-                                <StoreStatusBadge :status="store.status" />
+                                <StatusLabel :status="store.status" />
                             </div>
                             <p v-if="store.description" class="text-sm text-gray-500 mb-3">{{ store.description }}</p>
                             <div class="flex flex-wrap gap-4 text-xs text-gray-400">
@@ -36,86 +36,61 @@
                         @input="onSearchInput" />
                 </div>
 
-                <!-- Loading products -->
-                <div v-if="loadingProducts" class="flex items-center justify-center py-10">
-                    <i class="fas fa-spinner fa-spin text-blue-600 text-xl"></i>
-                </div>
+                <ListState :loading="loadingProducts" :error="productsError" :empty="!products.length" :filtered="!!searchName" icon="fa-box"
+                    :title="t('product.empty')" :text="t('product.storeEmptyText')" @retry="fetchProducts(currentPage)"
+                    @reset="resetSearch">
+                    <!-- Product grid -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                        <div v-for="product in products" :key="product.id" @click="goToProduct(product)"
+                            class="bg-white rounded-xl border border-gray-200 p-4 hover:shadow-md hover:border-blue-200 transition-all duration-200 cursor-pointer">
+                            <!-- Image placeholder -->
+                            <div
+                                class="w-full h-40 bg-gray-100 rounded-lg mb-3 overflow-hidden flex items-center justify-center">
+                                <img v-if="product.imageUrls?.length > 0" :src="getImageUrl(product.imageUrls[0])"
+                                    :alt="product.name" class="w-full h-full object-cover" />
+                                <i v-else class="fas fa-box text-gray-300 text-3xl"></i>
+                            </div>
 
-                <!-- Empty products -->
-                <div v-else-if="products.length === 0"
-                    class="flex flex-col items-center justify-center py-16 text-center">
-                    <div class="w-12 h-12 rounded-full bg-gray-100 flex items-center justify-center mb-3">
-                        <i class="fas fa-box text-gray-300 text-xl"></i>
-                    </div>
-                    <p class="text-sm text-gray-500">No products found in this store</p>
-                </div>
+                            <h3 class="font-medium text-gray-900 text-sm mb-1 line-clamp-2">{{ product.name }}</h3>
+                            <p v-if="product.description" class="text-xs text-gray-400 line-clamp-1 mb-2">
+                                {{ product.description }}
+                            </p>
 
-                <!-- Product grid -->
-                <div v-else class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                    <div v-for="product in products" :key="product.id" @click="goToProduct(product)"
-                        class="bg-white rounded-xl border border-gray-200 p-4 hover:shadow-md hover:border-blue-200 transition-all duration-200 cursor-pointer">
-                        <!-- Image placeholder -->
-                        <div
-                            class="w-full h-40 bg-gray-100 rounded-lg mb-3 overflow-hidden flex items-center justify-center">
-                            <img v-if="product.imageUrls?.length > 0" :src="getImageUrl(product.imageUrls[0])"
-                                :alt="product.name" class="w-full h-full object-cover" />
-                            <i v-else class="fas fa-box text-gray-300 text-3xl"></i>
-                        </div>
-
-                        <h3 class="font-medium text-gray-900 text-sm mb-1 line-clamp-2">{{ product.name }}</h3>
-                        <p v-if="product.description" class="text-xs text-gray-400 line-clamp-1 mb-2">
-                            {{ product.description }}
-                        </p>
-
-                        <div class="flex items-center justify-between mt-auto pt-2 border-t border-gray-100">
-                            <span class="font-semibold text-gray-900 text-sm">{{ formatCurrency(product.price) }}</span>
-                            <!-- Not in cart yet -->
-                            <button v-if="!isAuthenticated || getQuantity(product.id, store.value?.id) === 0"
-                                @click.stop="handleAddToCart(product)" :disabled="!isAuthenticated"
-                                class="flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors"
-                                :class="!isAuthenticated
-                                    ? 'bg-gray-100 text-gray-400'
-                                    : 'bg-white text-blue-600 border border-blue-600 hover:bg-blue-600 hover:text-white cursor-pointer'"
-                                :title="!isAuthenticated ? 'Login to add to cart' : ''">
-                                <i class="fas fa-cart-plus"></i>
-                                {{ !isAuthenticated ? 'Login' : 'Add' }}
-                            </button>
-
-                            <!-- Already in the cart — quantity counter -->
-                            <div v-else class="flex items-center gap-1" @click.stop>
-                                <button @click="decreaseQuantity(product)"
-                                    class="w-6 h-6 flex items-center justify-center bg-white text-red-500 border border-red-500 hover:bg-red-500 hover:text-white rounded text-xs font-bold transition-colors cursor-pointer">
-                                    <i class="fas fa-minus text-xs"></i>
+                            <div class="flex items-center justify-between mt-auto pt-2 border-t border-gray-100">
+                                <span class="font-semibold text-gray-900 text-sm">{{ formatCurrency(product.price) }}</span>
+                                <!-- Not in cart yet -->
+                                <button v-if="!isAuthenticated || getQuantity(product.id, store.value?.id) === 0"
+                                    @click.stop="handleAddToCart(product)" :disabled="!isAuthenticated"
+                                    class="flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors"
+                                    :class="!isAuthenticated
+                                        ? 'bg-gray-100 text-gray-400'
+                                        : 'bg-white text-blue-600 border border-blue-600 hover:bg-blue-600 hover:text-white cursor-pointer'"
+                                    :title="!isAuthenticated ? 'Login to add to cart' : ''">
+                                    <i class="fas fa-cart-plus"></i>
+                                    {{ !isAuthenticated ? 'Login' : 'Add' }}
                                 </button>
-                                <span class="text-xs font-semibold text-gray-800 w-4 text-center">
-                                    {{ getQuantity(product.id) }}
-                                </span>
-                                <button @click="increaseQuantity(product)" class="w-6 h-6 flex items-center justify-center 
-                                bg-white text-blue-500 border border-blue-500 hover:bg-blue-500 hover:text-white 
-                                rounded text-xs font-bold transition-colors cursor-pointer">
-                                    <i class="fas fa-plus text-xs"></i>
-                                </button>
+
+                                <!-- Already in the cart — quantity counter -->
+                                <div v-else class="flex items-center gap-1" @click.stop>
+                                    <button @click="decreaseQuantity(product)"
+                                        class="w-6 h-6 flex items-center justify-center bg-white text-red-500 border border-red-500 hover:bg-red-500 hover:text-white rounded text-xs font-bold transition-colors cursor-pointer">
+                                        <i class="fas fa-minus text-xs"></i>
+                                    </button>
+                                    <span class="text-xs font-semibold text-gray-800 w-4 text-center">
+                                        {{ getQuantity(product.id) }}
+                                    </span>
+                                    <button @click="increaseQuantity(product)" class="w-6 h-6 flex items-center justify-center 
+                                    bg-white text-blue-500 border border-blue-500 hover:bg-blue-500 hover:text-white 
+                                    rounded text-xs font-bold transition-colors cursor-pointer">
+                                        <i class="fas fa-plus text-xs"></i>
+                                    </button>
+                                </div>
                             </div>
                         </div>
                     </div>
-                </div>
 
-                <!-- Pagination -->
-                <div v-if="totalProducts > pageSize"
-                    class="flex items-center justify-between mt-6 pt-4 border-t border-gray-200">
-                    <p class="text-sm text-gray-500">Showing {{ products.length }} of {{ totalProducts }} products</p>
-                    <div class="flex gap-2">
-                        <button @click="changePage(currentPage - 1)" :disabled="currentPage === 0"
-                            class="px-3 py-1.5 text-sm text-gray-600 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed">
-                            <i class="fas fa-chevron-left"></i>
-                        </button>
-                        <button @click="changePage(currentPage + 1)"
-                            :disabled="(currentPage + 1) * pageSize >= totalProducts"
-                            class="px-3 py-1.5 text-sm text-gray-600 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed">
-                            <i class="fas fa-chevron-right"></i>
-                        </button>
-                    </div>
-                </div>
+                    <PaginationBar :page="currentPage" :size="pageSize" :total="totalProducts" @change="changePage" />
+                </ListState>
 
             </template>
 
@@ -139,7 +114,10 @@
 import { ref, onMounted, computed } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import CustomerLayout from '../../layouts/CustomerLayout.vue';
-import StoreStatusBadge from '../../components/common/StoreStatusBadge.vue';
+import ListState from '../../components/common/ListState.vue';
+import PaginationBar from '../../components/common/PaginationBar.vue';
+import StatusLabel from '../../components/common/StatusLabel.vue';
+import { t } from '../../i18n';
 import { useCartStore } from '../../stores/cartStore';
 import { ROUTE_NAMES, API_ENDPOINTS } from '../../utils/constants';
 import { formatCurrency, debounce, getImageUrl } from '../../utils/helper';
@@ -159,6 +137,7 @@ const products = ref([]);
 const totalProducts = ref(0);
 const loadingStore = ref(true);
 const loadingProducts = ref(false);
+const productsError = ref(null);
 const currentPage = ref(0);
 const pageSize = ref(20);
 const searchName = ref('');
@@ -195,6 +174,7 @@ const fetchStore = async () => {
 const fetchProducts = async (page = 0) => {
     if (!store.value) return;
     loadingProducts.value = true;
+    productsError.value = null;
     currentPage.value = page;
     try {
         const response = await api.get(API_ENDPOINTS.PRODUCTS.BASE(store.value.id), {
@@ -206,14 +186,19 @@ const fetchProducts = async (page = 0) => {
         });
         products.value = response.data.data.content;
         totalProducts.value = response.data.data.totalElements;
-    } catch {
-        products.value = [];
+    } catch (err) {
+        productsError.value = err.response?.data?.message || 'Failed to load products';
     } finally {
         loadingProducts.value = false;
     }
 };
 
 const onSearchInput = debounce(() => fetchProducts(0), 400);
+const resetSearch = () => {
+    searchName.value = '';
+    fetchProducts();
+};
+
 const changePage = (page) => fetchProducts(page);
 
 const goToProduct = (product) => {

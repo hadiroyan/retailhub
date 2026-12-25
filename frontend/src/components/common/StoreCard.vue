@@ -8,7 +8,7 @@
                 <h3 class="font-semibold text-gray-900 truncate">{{ store.name }}</h3>
                 <p class="text-xs text-gray-400 mt-0.5">{{ store.slug }}</p>
             </div>
-            <StoreStatusBadge :status="store.status" class="ml-2 shrink-0" />
+            <StatusLabel :status="store.status" class="ml-2 shrink-0" />
         </div>
 
         <!-- Description -->
@@ -21,7 +21,7 @@
         <div class="flex items-center justify-between pt-3 border-t border-gray-100">
             <div class="flex items-center gap-1 text-xs text-gray-400">
                 <i class="fas fa-map-marker-alt"></i>
-                <span class="truncate max-w-32">{{ store.address || 'No address' }}</span>
+                <span class="truncate max-w-32">{{ store.address || t('store.noAddress') }}</span>
             </div>
 
             <!-- Actions -->
@@ -34,7 +34,8 @@
 </template>
 
 <script setup>
-import StoreStatusBadge from './StoreStatusBadge.vue';
+import { t } from '../../i18n';
+import StatusLabel from './StatusLabel.vue';
 
 defineProps({
     store: {

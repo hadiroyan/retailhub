@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { setLocale } from "../../i18n";
 import { api, router } from "../../test/mocks";
 import {
   answerGet, click, findButtons, mountPage, ok, pageOf, rejection, resetPage,
@@ -10,6 +11,8 @@ import SuperAdminDashboard from "./SuperAdminDashboard.vue";
 
 vi.mock("../../services/api", async () => (await import("../../test/mocks")).apiModule);
 vi.mock("vue-router", async () => (await import("../../test/mocks")).vueRouterModule);
+
+beforeEach(() => setLocale("en"));
 
 const url = "/api/v1/stores";
 const store = (status = "ACTIVE") => ({ id: "s1", name: "Toko A", slug: "toko-a", status });

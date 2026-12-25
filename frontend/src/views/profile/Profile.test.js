@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { setLocale } from "../../i18n";
 import { api } from "../../test/mocks";
 import { click, field, findButtons, loginAs, mountPage, ok, rejection, resetPage } from "../../test/page";
 import { useAuthStore } from "../../stores/auth";
@@ -9,6 +10,7 @@ vi.mock("vue-router", async () => (await import("../../test/mocks")).vueRouterMo
 
 describe("Profile", () => {
   beforeEach(() => {
+    setLocale("en");
     resetPage();
     loginAs("CUSTOMER", { phone: "0812", address: "Jakarta", emailVerified: true });
   });

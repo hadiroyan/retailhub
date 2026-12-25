@@ -169,50 +169,16 @@
             </div>
         </div>
 
-        <!-- Confirm change password modal -->
-        <Teleport to="body">
-            <div v-if="showConfirmModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
-                <div class="bg-white rounded-xl shadow-xl w-full max-w-sm p-6 text-center">
-                    <div class="w-14 h-14 rounded-full bg-yellow-100 flex items-center justify-center mx-auto mb-4">
-                        <i class="fas fa-lock text-yellow-600 text-xl"></i>
-                    </div>
-                    <h3 class="text-lg font-semibold text-gray-900 mb-2">Change Password?</h3>
-                    <p class="text-sm text-gray-500 mb-6">
-                        You will be logged out after changing your password and need to login again.
-                    </p>
-                    <div class="flex gap-3">
-                        <button @click="showConfirmModal = false"
-                            class="flex-1 px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors">
-                            Cancel
-                        </button>
-                        <button @click="handleChangePassword" :disabled="passwordLoading"
-                            class="flex-1 px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors disabled:opacity-50">
-                            <span v-if="passwordLoading"><i class="fas fa-spinner animate-spin mr-1"></i></span>
-                            <span v-else>Yes, Change</span>
-                        </button>
-                    </div>
-                </div>
-            </div>
-        </Teleport>
+        <BaseModal v-model="showConfirmModal" size="sm" :title="t('password.confirmTitle')"
+            :submit-label="t('password.confirm')" :loading="passwordLoading" @submit="handleChangePassword">
+            <p class="text-muted">{{ t('password.confirmText') }}</p>
+        </BaseModal>
 
-        <!-- Success modal — after password changed -->
-        <Teleport to="body">
-            <div v-if="showSuccessModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
-                <div class="bg-white rounded-xl shadow-xl w-full max-w-sm p-6 text-center">
-                    <div class="w-14 h-14 rounded-full bg-green-100 flex items-center justify-center mx-auto mb-4">
-                        <i class="fas fa-check text-green-600 text-xl"></i>
-                    </div>
-                    <h3 class="text-lg font-semibold text-gray-900 mb-2">Password Changed!</h3>
-                    <p class="text-sm text-gray-500 mb-6">
-                        Your password has been changed successfully. Please login again with your new password.
-                    </p>
-                    <button @click="handleSuccessConfirm"
-                        class="w-full px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors">
-                        Login Again
-                    </button>
-                </div>
-            </div>
-        </Teleport>
+        <!-- The session has ended, so every way to close this leads to the login page -->
+        <BaseModal :model-value="showSuccessModal" size="sm" :title="t('password.doneTitle')"
+            :cancel-label="t('password.done')" @update:model-value="handleSuccessConfirm">
+            <p class="text-muted">{{ t('password.doneText') }}</p>
+        </BaseModal>
 
     </component>
 </template>
@@ -222,6 +188,8 @@ import { ref, computed, onMounted } from 'vue';
 import { storeToRefs } from 'pinia';
 import DashboardLayout from '../../layouts/DashboardLayout.vue';
 import CustomerLayout from '../../layouts/CustomerLayout.vue';
+import BaseModal from '../../components/common/BaseModal.vue';
+import { t } from '../../i18n';
 import { useAuthStore } from '../../stores/auth';
 import { ROLES } from '../../utils/constants';
 import EmailOtpVerificationForm from '../../components/forms/EmailOtpVerificationForm.vue';

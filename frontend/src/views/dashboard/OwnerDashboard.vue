@@ -1,84 +1,45 @@
 <template>
     <DashboardLayout>
-
-        <!-- Header -->
-        <div class="flex items-center justify-between mb-6">
+        <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
             <div>
-                <h1 class="text-2xl font-bold text-gray-900">My Stores</h1>
-                <p class="text-sm text-gray-500 mt-0.5">Manage your stores</p>
+                <h1 class="text-2xl font-bold">{{ t('store.mine') }}</h1>
+                <p class="mt-0.5 text-sm text-muted">{{ t('store.mineText') }}</p>
             </div>
-            <button @click="router.push({ name: ROUTE_NAMES.OWNER_STORE_CREATE })"
-                class="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors">
-                <i class="fas fa-plus"></i>
-                <span>Create Store</span>
-            </button>
+            <BaseButton @click="router.push({ name: ROUTE_NAMES.OWNER_STORE_CREATE })">
+                <i class="fa-solid fa-plus" aria-hidden="true"></i>{{ t('store.create') }}
+            </BaseButton>
         </div>
 
-        <!-- Loading -->
-        <div v-if="loading" class="flex items-center justify-center py-20">
-            <i class="fas fa-spinner fa-spin text-blue-600 text-2xl"></i>
-        </div>
+        <ListState :loading="loading" :error="error" :empty="!stores.length" icon="fa-store" :title="t('store.empty')"
+            :text="t('store.emptyText')" @retry="changePage(currentPage)">
+            <template #action>
+                <BaseButton @click="router.push({ name: ROUTE_NAMES.OWNER_STORE_CREATE })">
+                    {{ t('store.create') }}
+                </BaseButton>
+            </template>
 
-        <!-- Error -->
-        <div v-else-if="error" class="p-4 bg-red-50 border border-red-200 rounded-lg text-sm text-red-600">
-            {{ error }}
-        </div>
-
-        <!-- Empty -->
-        <div v-else-if="stores.length === 0" class="flex flex-col items-center justify-center py-20 text-center">
-            <div class="w-16 h-16 rounded-full bg-blue-50 flex items-center justify-center mb-4">
-                <i class="fas fa-store text-blue-400 text-2xl"></i>
+            <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                <StoreCard v-for="store in stores" :key="store.id" :store="store">
+                    <template #actions>
+                        <BaseButton variant="outline" size="sm" @click="goToStore(store)">
+                            {{ t('store.manage') }}
+                        </BaseButton>
+                        <button type="button" class="icon-button" :title="t('common.edit')" @click="openEdit(store)">
+                            <i class="fa-solid fa-pen" aria-hidden="true"></i>
+                        </button>
+                        <button v-if="store.status !== STORE_STATUS.SUSPEND" type="button"
+                            class="icon-button hover:text-danger" :title="t('common.delete')" @click="openDelete(store)">
+                            <i class="fa-solid fa-trash" aria-hidden="true"></i>
+                        </button>
+                    </template>
+                </StoreCard>
             </div>
-            <h3 class="font-semibold text-gray-900 mb-1">No stores yet</h3>
-            <p class="text-sm text-gray-500 mb-4">Create your first store to get started</p>
-            <button @click="router.push({ name: ROUTE_NAMES.OWNER_STORE_CREATE })"
-                class="px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors">
-                Create Store
-            </button>
-        </div>
+            <PaginationBar :page="currentPage" :size="pageSize" :total="totalStores" @change="changePage" />
+        </ListState>
 
-        <!-- Store list -->
-        <div v-else class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            <StoreCard v-for="store in stores" :key="store.id" :store="store">
-                <template #actions>
-                    <button @click="goToStore(store)"
-                        class="px-3 py-1.5 text-xs font-medium text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors">
-                        Manage
-                    </button>
-                    <button @click="openEdit(store)"
-                        class="p-1.5 text-gray-400 hover:text-blue-600 hover:bg-gray-100 rounded-lg transition-colors">
-                        <i class="fas fa-pen text-xs"></i>
-                    </button>
-                    <button v-if="store.status !== STORE_STATUS.SUSPEND" @click="openDelete(store)"
-                        class="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors">
-                        <i class="fas fa-trash text-xs"></i>
-                    </button>
-                </template>
-            </StoreCard>
-        </div>
-
-        <!-- Pagination -->
-        <div v-if="totalStores > pageSize" class="flex items-center justify-between mt-6 pt-4 border-t border-gray-200">
-            <p class="text-sm text-gray-500">
-                Showing {{ stores.length }} of {{ totalStores }} stores
-            </p>
-            <div class="flex gap-2">
-                <button @click="changePage(currentPage - 1)" :disabled="currentPage === 0"
-                    class="px-3 py-1.5 text-sm text-gray-600 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
-                    <i class="fas fa-chevron-left"></i>
-                </button>
-                <button @click="changePage(currentPage + 1)" :disabled="(currentPage + 1) * pageSize >= totalStores"
-                    class="px-3 py-1.5 text-sm text-gray-600 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
-                    <i class="fas fa-chevron-right"></i>
-                </button>
-            </div>
-        </div>
-
-        <!-- Delete modal -->
-        <DeleteConfirmModal v-model="showDeleteModal" :title="`Delete ${selectedStore?.name}?`"
-            description="This store and all its data will be permanently deleted. This action cannot be undone."
-            :loading="deleteLoading" :error="deleteError" @confirm="handleDelete" />
-
+        <DeleteConfirmModal v-model="showDeleteModal" :title="t('common.deleteTitle', { name: selectedStore?.name })"
+            :description="t('store.deleteText')" :loading="deleteLoading" :error="deleteError"
+            @confirm="handleDelete" />
     </DashboardLayout>
 </template>
 
@@ -87,10 +48,14 @@ import { ref, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { storeToRefs } from 'pinia';
 import DashboardLayout from '../../layouts/DashboardLayout.vue';
-import StoreCard from '../../components/common/StoreCard.vue';
+import BaseButton from '../../components/common/BaseButton.vue';
 import DeleteConfirmModal from '../../components/modals/DeleteConfirmModal.vue';
+import ListState from '../../components/common/ListState.vue';
+import PaginationBar from '../../components/common/PaginationBar.vue';
+import StoreCard from '../../components/common/StoreCard.vue';
 import { useStoreStore } from '../../stores/storeStore';
 import { ROUTE_NAMES, STORE_STATUS } from '../../utils/constants';
+import { t, tServer } from '../../i18n';
 
 const router = useRouter();
 const storeStore = useStoreStore();
@@ -129,7 +94,7 @@ const handleDelete = async () => {
         showDeleteModal.value = false;
         selectedStore.value = null;
     } catch (err) {
-        deleteError.value = err.response?.data?.message || 'Failed to delete store';
+        deleteError.value = tServer(err.response?.data?.message) ?? t('store.deleteFailed');
     } finally {
         deleteLoading.value = false;
     }

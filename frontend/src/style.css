@@ -98,3 +98,67 @@
     outline-offset: 2px;
   }
 }
+
+@layer components {
+  .form-label {
+    @apply mb-1 block text-sm font-medium;
+  }
+
+  .form-field {
+    @apply min-h-11 w-full rounded-lg border border-field bg-surface px-3 py-2 text-base transition-shadow placeholder:text-muted/90 focus:border-brand focus:ring-4 focus:ring-brand/15 focus:outline-none sm:text-sm;
+  }
+
+  .icon-button {
+    @apply inline-flex size-9 items-center justify-center rounded-lg text-muted transition-colors hover:bg-brand-soft hover:text-brand disabled:opacity-40 max-md:size-11;
+  }
+
+  /* On a phone every row becomes a block. A cell with data-label shows that label, the others use the full width. */
+  .data-table {
+    @apply w-full text-left text-sm;
+
+    th {
+      @apply px-4 py-3 font-medium whitespace-nowrap text-muted;
+    }
+
+    td {
+      @apply px-4 py-3;
+    }
+
+    tbody tr {
+      @apply border-t border-line/60 hover:bg-ink/3;
+    }
+
+    @media (width < 48rem) {
+      &,
+      tbody,
+      tr {
+        display: block;
+      }
+
+      thead {
+        @apply sr-only;
+      }
+
+      tbody tr {
+        @apply px-4 py-3 first:border-t-0;
+      }
+
+      td {
+        @apply block px-0 py-1;
+      }
+
+      .icon-button:first-child {
+        @apply -ml-3;
+      }
+
+      td[data-label] {
+        @apply flex justify-between gap-4 text-right wrap-anywhere;
+      }
+
+      td[data-label]::before {
+        @apply shrink-0 font-normal text-muted;
+        content: attr(data-label);
+      }
+    }
+  }
+}

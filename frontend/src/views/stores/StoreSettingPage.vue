@@ -38,7 +38,7 @@
                     <div>
                         <p class="text-sm font-medium text-gray-700 mr-2">Store Status: </p>
                     </div>
-                    <StoreStatusBadge :status="activeStore.status" />
+                    <StatusLabel :status="activeStore.status" />
                 </div>
                 <!-- Actions based on status -->
                 <div class="flex flex-col sm:flex-row gap-3">
@@ -86,7 +86,7 @@ import DashboardLayout from '../../layouts/DashboardLayout.vue';
 import StoreForm from '../../components/forms/StoreForm.vue';
 import StatusChangeModal from '../../components/modals/StatusChangeModal.vue';
 import DeleteConfirmModal from '../../components/modals/DeleteConfirmModal.vue';
-import StoreStatusBadge from '../../components/common/StoreStatusBadge.vue';
+import StatusLabel from '../../components/common/StatusLabel.vue';
 import { useStoreStore } from '../../stores/storeStore';
 import { ROUTE_NAMES, STORE_STATUS } from '../../utils/constants';
 

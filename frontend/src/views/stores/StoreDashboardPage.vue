@@ -37,7 +37,7 @@
                     </div>
                     <div>
                         <p class="text-gray-400 mb-0.5">Status</p>
-                        <StoreStatusBadge v-if="activeStore?.status" :status="activeStore.status" />
+                        <StatusLabel v-if="activeStore?.status" :status="activeStore.status" />
                     </div>
                     <div>
                         <p class="text-gray-400 mb-0.5">Address</p>
@@ -68,7 +68,7 @@ import { computed, onMounted } from 'vue';
 import { useRoute } from 'vue-router';
 import { storeToRefs } from 'pinia';
 import DashboardLayout from '../../layouts/DashboardLayout.vue';
-import StoreStatusBadge from '../../components/common/StoreStatusBadge.vue';
+import StatusLabel from '../../components/common/StatusLabel.vue';
 import { useStoreStore } from '../../stores/storeStore';
 
 const route = useRoute();

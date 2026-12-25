@@ -5,9 +5,12 @@ import { api } from "../test/mocks";
 import { click, field, findButtons, mountPage, ok, rejection, resetPage, submit, textOf } from "../test/page";
 import BaseButton from "./common/BaseButton.vue";
 import BaseInput from "./common/BaseInput.vue";
+import BaseModal from "./common/BaseModal.vue";
 import LanguageSwitcher from "./common/LanguageSwitcher.vue";
+import ListState from "./common/ListState.vue";
+import PaginationBar from "./common/PaginationBar.vue";
+import StatusLabel from "./common/StatusLabel.vue";
 import StoreCard from "./common/StoreCard.vue";
-import StoreStatusBadge from "./common/StoreStatusBadge.vue";
 import EmailOtpVerificationForm from "./forms/EmailOtpVerificationForm.vue";
 import StoreForm from "./forms/StoreForm.vue";
 import DeleteConfirmModal from "./modals/DeleteConfirmModal.vue";
@@ -127,21 +130,152 @@ describe("LanguageSwitcher", () => {
   });
 });
 
-describe("StoreStatusBadge", () => {
-  it("gives each known status its own style", () => {
-    const classes = ["ACTIVE", "CLOSED", "SUSPEND"].map((status) =>
-      mount(StoreStatusBadge, { props: { status } }).classes().join(" "),
-    );
+describe("StatusLabel", () => {
+  afterEach(() => setLocale("id"));
 
-    expect(new Set(classes).size).toBe(3);
+  const label = (status) => mount(StatusLabel, { props: { status } });
+
+  it.each([
+    ["PENDING", "Menunggu", "fa-clock"],
+    ["PROCESSING", "Diproses", "fa-box"],
+    ["SHIPPED", "Dikirim", "fa-truck"],
+    ["DELIVERED", "Diterima", "fa-circle-check"],
+    ["CANCELLED", "Dibatalkan", "fa-circle-xmark"],
+    ["CONFIRMED", "Dikonfirmasi", "fa-check"],
+    ["RECEIVED", "Diterima", "fa-circle-check"],
+    ["ACTIVE", "Aktif", "fa-circle-check"],
+    ["CLOSED", "Tutup", "fa-door-closed"],
+    ["SUSPEND", "Ditangguhkan", "fa-ban"],
+    ["DRAFT", "Draf", "fa-pen"],
+    ["OUT_OF_STOCK", "Stok habis", "fa-box-open"],
+  ])("shows %s as '%s' with its icon", (status, text, icon) => {
+    expect(label(status).text()).toBe(text);
+    expect(label(status).find("i").classes()).toContain(icon);
   });
 
-  it("shows an unknown status without the active style", () => {
-    const unknown = mount(StoreStatusBadge, { props: { status: "OTHER" } });
-    const active = mount(StoreStatusBadge, { props: { status: "ACTIVE" } });
+  it("gives only a waiting order a background", () => {
+    expect(label("PENDING").attributes("class")).toContain("bg-");
+    expect(label("PROCESSING").attributes("class")).not.toContain("bg-");
+  });
 
-    expect(unknown.text()).toBe("OTHER");
-    expect(unknown.classes()).not.toEqual(active.classes());
+  it("follows the language and shows an unknown status unchanged", () => {
+    setLocale("en");
+
+    expect(label("SHIPPED").text()).toBe("Shipped");
+    expect(label("OTHER").text()).toBe("OTHER");
+  });
+});
+
+describe("BaseModal", () => {
+  const open = (props = {}, slot = "<input />") => mountPage(BaseModal, {
+    props: { modelValue: true, title: "Ubah", ...props }, slots: { default: slot },
+  });
+  const closed = (wrapper) => wrapper.emitted("update:modelValue");
+
+  it("is a labelled dialog that puts the focus on the first field", async () => {
+    const wrapper = await open({ submitLabel: "Simpan" });
+    const dialog = wrapper.find("dialog");
+
+    expect(dialog.element.open).toBe(true);
+    expect(wrapper.find(`[id="${dialog.attributes("aria-labelledby")}"]`).text()).toBe("Ubah");
+    expect(document.activeElement).toBe(wrapper.find("input").element);
+  });
+
+  it("submits without closing: the page decides when it is done", async () => {
+    const wrapper = await open({ submitLabel: "Simpan" });
+
+    await click(wrapper, "Simpan");
+
+    expect(wrapper.emitted("submit")).toHaveLength(1);
+    expect(closed(wrapper)).toBeUndefined();
+  });
+
+  it("closes with Escape", async () => {
+    const wrapper = await open({ submitLabel: "Simpan" });
+
+    await wrapper.find("dialog").trigger("keydown", { key: "Escape" });
+
+    expect(closed(wrapper)).toEqual([[false]]);
+    expect(wrapper.find("dialog").exists()).toBe(false);
+  });
+
+  it("closes with a click outside only when nothing can be lost", async () => {
+    const info = await open();
+    await info.find("dialog").trigger("mousedown");
+    expect(closed(info)).toEqual([[false]]);
+
+    const form = await open({ submitLabel: "Simpan" });
+    await form.find("dialog").trigger("mousedown");
+    expect(closed(form)).toBeUndefined();
+  });
+
+  it("stays open while saving", async () => {
+    const wrapper = await open({ submitLabel: "Simpan", loading: true });
+
+    await wrapper.find("dialog").trigger("keydown", { key: "Escape" });
+
+    expect(closed(wrapper)).toBeUndefined();
+    expect(wrapper.findAll("button").every((button) => button.element.disabled)).toBe(true);
+  });
+
+  it("stays open when the file picker inside it is cancelled", async () => {
+    const wrapper = await open({}, '<input type="file" />');
+
+    wrapper.find("input").element.dispatchEvent(new Event("cancel", { bubbles: true }));
+
+    expect(closed(wrapper)).toBeUndefined();
+  });
+});
+
+describe("ListState", () => {
+  const show = (props) => mount(ListState, {
+    props: { icon: "fa-box", title: "Belum ada produk", text: "Tambahkan produk.", ...props },
+    slots: { default: "<p>Isi</p>", action: "<button>Tambah</button>" },
+  });
+
+  it("shows the list when there is data", () => {
+    expect(show({}).text()).toBe("Isi");
+  });
+
+  it.each([
+    [{ loading: true, error: "Rusak", empty: true }, "Memuat"],
+    [{ error: "Failed to load products", empty: true }, "Gagal memuat data"],
+    [{ empty: true }, "Belum ada produk"],
+    [{ empty: true, filtered: true }, "Tidak ada yang cocok"],
+  ])("shows %j in place of the list", (props, text) => {
+    expect(show(props).text()).toContain(text);
+    expect(show(props).text()).not.toContain("Isi");
+  });
+
+  it("offers a retry after an error and a reset after an empty search", async () => {
+    const failed = show({ error: "Rusak" });
+    await click(failed, "Coba lagi");
+    expect(failed.emitted("retry")).toHaveLength(1);
+
+    const filtered = show({ empty: true, filtered: true });
+    expect(findButtons(filtered, "Tambah")).toHaveLength(0);
+    await click(filtered, "Hapus filter");
+    expect(filtered.emitted("reset")).toHaveLength(1);
+  });
+});
+
+describe("PaginationBar", () => {
+  const show = (page, total) => mount(PaginationBar, { props: { page, size: 10, total } });
+
+  it("shows the range and moves one page", async () => {
+    const wrapper = show(1, 25);
+    expect(wrapper.text()).toBe("11–20 dari 25");
+
+    await click(wrapper, "Halaman sebelumnya");
+    await click(wrapper, "Halaman berikutnya");
+
+    expect(wrapper.emitted("change")).toEqual([[0], [2]]);
+  });
+
+  it("stops at the last page and is hidden when everything fits", () => {
+    expect(show(2, 25).text()).toBe("21–25 dari 25");
+    expect(findButtons(show(2, 25), "Halaman berikutnya")[0].element.disabled).toBe(true);
+    expect(show(0, 10).find("nav").exists()).toBe(false);
   });
 });
 
@@ -151,7 +285,7 @@ describe("StoreCard", () => {
   it("shows the store and its actions", () => {
     const wrapper = mount(StoreCard, { props: { store }, slots: { actions: "<button>Manage</button>" } });
 
-    for (const text of ["Toko A", "toko-a", "ACTIVE", "Sepatu", "Jakarta", "Manage"]) {
+    for (const text of ["Toko A", "toko-a", "Aktif", "Sepatu", "Jakarta", "Manage"]) {
       expect(wrapper.text()).toContain(text);
     }
   });
@@ -159,7 +293,7 @@ describe("StoreCard", () => {
   it("shows a placeholder when the address is empty", () => {
     const wrapper = mount(StoreCard, { props: { store: { ...store, description: null, address: null } } });
 
-    expect(wrapper.text()).toContain("No address");
+    expect(wrapper.text()).toContain("Alamat belum diisi");
     expect(wrapper.text()).not.toContain("Sepatu");
   });
 });
@@ -200,8 +334,8 @@ describe("StoreForm", () => {
 });
 
 describe.each([
-  ["DeleteConfirmModal", DeleteConfirmModal, { title: "Delete A?", description: "Sure?" }, "Delete", []],
-  ["StatusChangeModal", StatusChangeModal, { targetStatus: "SUSPEND" }, "Suspend", ["SUSPEND"]],
+  ["DeleteConfirmModal", DeleteConfirmModal, { title: "Delete A?", description: "Sure?" }, "Hapus", []],
+  ["StatusChangeModal", StatusChangeModal, { targetStatus: "SUSPEND" }, "Tangguhkan", ["SUSPEND"]],
 ])("%s", (_, modal, props, confirmLabel, payload) => {
   it("emits confirm", async () => {
     const wrapper = await mountPage(modal, { props: { modelValue: true, ...props } });
@@ -214,7 +348,7 @@ describe.each([
   it("closes without confirming on cancel", async () => {
     const wrapper = await mountPage(modal, { props: { modelValue: true, ...props } });
 
-    await click(wrapper, "Cancel");
+    await click(wrapper, "Batal");
 
     expect(wrapper.emitted("update:modelValue")).toEqual([[false]]);
     expect(wrapper.emitted("confirm")).toBeUndefined();

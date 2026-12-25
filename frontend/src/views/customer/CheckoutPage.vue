@@ -189,31 +189,11 @@
             </div>
         </div>
 
-        <!-- Profile incomplete modal -->
-        <Teleport to="body">
-            <div v-if="showProfileModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
-                <div class="bg-white rounded-xl shadow-xl w-full max-w-sm p-6 text-center">
-                    <div class="w-14 h-14 rounded-full bg-yellow-100 flex items-center justify-center mx-auto mb-4">
-                        <i class="fas fa-user-edit text-yellow-600 text-xl"></i>
-                    </div>
-                    <h3 class="text-lg font-semibold text-gray-900 mb-2">Profile Incomplete</h3>
-                    <p class="text-sm text-gray-500 mb-6">
-                        You need to add your <strong>phone number</strong> and <strong>address</strong>
-                        before placing an order.
-                    </p>
-                    <div class="flex gap-3">
-                        <button @click="showProfileModal = false"
-                            class="flex-1 px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors">
-                            Later
-                        </button>
-                        <button @click="router.push({ name: ROUTE_NAMES.PROFILE })"
-                            class="flex-1 px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors">
-                            Update Profile
-                        </button>
-                    </div>
-                </div>
-            </div>
-        </Teleport>
+        <BaseModal v-model="showProfileModal" size="sm" :title="t('checkout.profileTitle')"
+            :submit-label="t('checkout.profileConfirm')" :cancel-label="t('checkout.profileLater')"
+            @submit="router.push({ name: ROUTE_NAMES.PROFILE })">
+            <p class="text-muted">{{ t('checkout.profileText') }}</p>
+        </BaseModal>
 
     </CustomerLayout>
 </template>
@@ -223,6 +203,8 @@ import { ref, computed, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { storeToRefs } from 'pinia';
 import CustomerLayout from '../../layouts/CustomerLayout.vue';
+import BaseModal from '../../components/common/BaseModal.vue';
+import { t } from '../../i18n';
 import { useCartStore } from '../../stores/cartStore';
 import { useAuthStore } from '../../stores/auth';
 import { useOrderStore } from '../../stores/orderStore';

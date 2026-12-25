@@ -56,7 +56,7 @@ describe("tServer", () => {
   });
 
   it("keeps the message in English and an unknown message in every language", () => {
-    expect(tServer("SKU already exists")).toBe("SKU already exists");
+    expect(tServer("A new message")).toBe("A new message");
 
     setLocale("en");
 

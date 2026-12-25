@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises } from "@vue/test-utils";
+import { setLocale } from "../../i18n";
 import { api, router } from "../../test/mocks";
 import {
   answerGet, click, field, findButtons, mountPage, ok, pageOf, rejection,
@@ -56,7 +57,10 @@ const start = (role = "OWNER", params = { storeId: "s1" }) => {
   answerGet(answers());
 };
 
-beforeEach(() => start());
+beforeEach(() => {
+  setLocale("en");
+  start();
+});
 
 describe.each([
   // name, page, list URL, visible text, a role without write access, write buttons
@@ -633,6 +637,46 @@ describe("PurchaseOrderListPage form and status", () => {
   });
 });
 
+describe.each([
+  ["StoreOrderListPage", StoreOrderListPage, urls.orders, "No orders yet"],
+  ["PurchaseOrderListPage", PurchaseOrderListPage, urls.purchaseOrders, "No purchase orders yet"],
+])("%s without results", (_, page, url, empty) => {
+  beforeEach(() => answerGet(answers({ [url]: pageOf([]) })));
+
+  it("says that there is no data when no filter is active", async () => {
+    const wrapper = await mountPage(page);
+
+    expect(wrapper.text()).toContain(empty);
+    expect(findButtons(wrapper, "Clear filters")).toHaveLength(0);
+  });
+
+  it("says that nothing matches the filter and clears it", async () => {
+    const wrapper = await mountPage(page);
+
+    await wrapper.find("select").setValue("CANCELLED");
+    await flushPromises();
+    expect(wrapper.text()).toContain("No matches");
+    expect(wrapper.text()).not.toContain(empty);
+    await click(wrapper, "Clear filters");
+
+    expect(wrapper.find("select").element.value).toBe("");
+    expect(api.get.mock.lastCall).toEqual([url, { params: { status: undefined, page: 0, size: 10 } }]);
+  });
+});
+
+it("ProductListPage clears the search and the category together", async () => {
+  answerGet(answers({ [urls.products]: pageOf([]) }));
+  const wrapper = await mountPage(ProductListPage);
+
+  await wrapper.find("select").setValue("c1");
+  await flushPromises();
+  expect(api.get.mock.lastCall[1].params.categoryId).toBe("c1");
+  await click(wrapper, "Clear filters");
+
+  expect(api.get.mock.lastCall[1].params).toMatchObject({ name: undefined, categoryId: undefined, page: 0 });
+  expect(wrapper.text()).toContain("No products yet");
+});
+
 describe("CreateStorePage", () => {
   const name = "e.g. Shoes Store Jakarta";
 
@@ -774,7 +818,7 @@ describe("StoreSettingPage", () => {
     answerGet({ "/api/v1/stores/toko-a": { ...store, status: "SUSPEND" } });
     const text = (await mountPage(StoreSettingPage)).text();
 
-    expect(text).toContain("SUSPEND");
+    expect(text).toContain("Suspended");
     expect(text).not.toMatch(/Reopen Store|Close Store|Delete Store/);
   });
 

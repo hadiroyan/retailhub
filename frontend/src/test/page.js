@@ -43,6 +43,7 @@ export const rejection = (message, status = 400) => ({ response: { status, data:
 
 export async function mountPage(page, { realLayout = false, ...options } = {}) {
   const wrapper = mount(page, {
+    attachTo: document.body, // a submit button only works in the document
     ...options,
     global: {
       stubs: { teleport: true, RouterLink: RouterLinkStub, ...(realLayout ? {} : layouts) },
