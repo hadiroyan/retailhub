@@ -132,6 +132,11 @@ export const storeService = {
     return response.data;
   },
 
+  async getLowStockCount(storeId) {
+    const response = await api.get(API_ENDPOINTS.PRODUCTS.LOW_STOCK_COUNT(storeId));
+    return response.data;
+  },
+
   async getProductBySku(storeId, sku) {
     const response = await api.get(
       API_ENDPOINTS.PRODUCTS.BY_SKU(storeId, sku)

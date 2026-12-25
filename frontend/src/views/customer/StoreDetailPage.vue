@@ -55,7 +55,7 @@
                     <div v-for="product in products" :key="product.id" @click="goToProduct(product)"
                         class="bg-white rounded-xl border border-gray-200 p-4 hover:shadow-md hover:border-blue-200 transition-all duration-200 cursor-pointer">
                         <!-- Image placeholder -->
-                        html<div
+                        <div
                             class="w-full h-40 bg-gray-100 rounded-lg mb-3 overflow-hidden flex items-center justify-center">
                             <img v-if="product.imageUrls?.length > 0" :src="getImageUrl(product.imageUrls[0])"
                                 :alt="product.name" class="w-full h-full object-cover" />
@@ -69,7 +69,6 @@
 
                         <div class="flex items-center justify-between mt-auto pt-2 border-t border-gray-100">
                             <span class="font-semibold text-gray-900 text-sm">{{ formatCurrency(product.price) }}</span>
-                            <span>{{ getQuantity(product.id, store.value?.id) }}</span>
                             <!-- Not in cart yet -->
                             <button v-if="!isAuthenticated || getQuantity(product.id, store.value?.id) === 0"
                                 @click.stop="handleAddToCart(product)" :disabled="!isAuthenticated"
@@ -84,10 +83,8 @@
 
                             <!-- Already in the cart — quantity counter -->
                             <div v-else class="flex items-center gap-1" @click.stop>
-                                <button @click="decreaseQuantity(product)""
-                                    class=" w-6 h-6 flex items-center justify-center bg-white text-red-500 border
-                                    border-red-500 hover:bg-red-500 hover:text-white rounded text-xs font-bold
-                                    transition-colors cursor-pointer">
+                                <button @click="decreaseQuantity(product)"
+                                    class="w-6 h-6 flex items-center justify-center bg-white text-red-500 border border-red-500 hover:bg-red-500 hover:text-white rounded text-xs font-bold transition-colors cursor-pointer">
                                     <i class="fas fa-minus text-xs"></i>
                                 </button>
                                 <span class="text-xs font-semibold text-gray-800 w-4 text-center">

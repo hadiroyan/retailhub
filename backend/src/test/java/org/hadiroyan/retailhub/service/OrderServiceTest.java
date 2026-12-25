@@ -151,6 +151,40 @@ public class OrderServiceTest {
     }
 
     @Test
+    void should_create_order_for_exactly_the_stock_without_changing_it() {
+        mockOrderRequest();
+
+        orderService.createOrder(customerEmail, buildCreateOrderRequest(10));
+
+        assertEquals(10, mockProduct.stockQuantity);
+    }
+
+    @Test
+    void should_not_create_order_above_the_stock() {
+        mockOrderRequest();
+
+        BadRequestException error = assertThrows(BadRequestException.class,
+                () -> orderService.createOrder(customerEmail, buildCreateOrderRequest(11)));
+
+        assertEquals("Insufficient stock for product: Test Product (10 left)", error.getMessage());
+    }
+
+    @Test
+    void should_not_create_order_when_two_lines_of_one_product_are_above_the_stock_together() {
+        mockOrderRequest();
+        CreateOrderRequest request = buildCreateOrderRequest(6);
+        request.items = List.of(request.items.get(0), request.items.get(0));
+
+        assertThrows(BadRequestException.class, () -> orderService.createOrder(customerEmail, request));
+    }
+
+    private void mockOrderRequest() {
+        when(userRepository.findByEmail(customerEmail)).thenReturn(Optional.of(mockCustomer));
+        when(storeRepository.findByIdOptional(storeId)).thenReturn(Optional.of(mockStore));
+        when(productRepository.findByIdOptional(productId)).thenReturn(Optional.of(mockProduct));
+    }
+
+    @Test
     void should_throw_NotFoundException_when_store_not_found() {
         CreateOrderRequest request = buildCreateOrderRequest(1);
 

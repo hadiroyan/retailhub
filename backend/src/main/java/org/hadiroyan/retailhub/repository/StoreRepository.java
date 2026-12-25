@@ -23,10 +23,6 @@ public class StoreRepository implements PanacheRepositoryBase<Store, UUID> {
         return count("slug", slug) > 0;
     }
 
-    public boolean existsBySlugAndIdNot(String slug, UUID id) {
-        return count("slug = ?1 AND id != ?2", slug, id) > 0;
-    }
-
     // No filter (for SUPER_ADMIN)
     public List<Store> findAllPaged(int page, int size) {
         return findAll(Sort.by("createdAt").descending())

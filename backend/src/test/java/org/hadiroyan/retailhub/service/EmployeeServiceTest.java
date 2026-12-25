@@ -83,8 +83,8 @@ public class EmployeeServiceTest {
         when(userRoleRepository.userHasRoleInStore(userId, "OWNER", storeId))
                 .thenReturn(true);
 
-        when(userRepository.existsByEmail(anyString()))
-                .thenReturn(false);
+        when(userRepository.findByEmail("test@mail.com"))
+                .thenReturn(Optional.empty());
 
         when(passwordService.hash(anyString()))
                 .thenReturn("hashed-password");
@@ -128,13 +128,19 @@ public class EmployeeServiceTest {
         when(userRoleRepository.userHasRoleInStore(any(), eq("OWNER"), any()))
                 .thenReturn(true);
 
-        when(userRepository.existsByEmail(anyString()))
-                .thenReturn(true);
+        User existing = new User("test@mail.com", "old-hash", "Old Name");
+        existing.id = UUID.randomUUID();
+        when(userRepository.findByEmail("test@mail.com"))
+                .thenReturn(Optional.of(existing));
+        when(userRoleRepository.findByUserId(existing.id))
+                .thenReturn(List.of(new UserRole()));
 
         assertThrows(EmailAlreadyExistsException.class,
                 () -> employeeService.createEmployee(request, userId, storeId, Set.of("OWNER")));
 
         verify(userRepository, never()).persist(any(User.class));
+        verify(userRoleRepository, never()).persist(any(UserRole.class));
+        assertEquals("old-hash", existing.password);
     }
 
     @Test
@@ -247,7 +253,7 @@ public class EmployeeServiceTest {
         Store store = new Store();
         store.id = storeId;
 
-        UserRole userRole = new UserRole();
+        UserRole userRole = employeeRole("STAFF");
 
         when(storeRepository.findByIdOptional(storeId)).thenReturn(Optional.of(store));
         when(userRoleRepository.userHasAnyRoleInStore(requesterId, Set.of("OWNER", "ADMIN"), storeId))
@@ -308,6 +314,82 @@ public class EmployeeServiceTest {
                 () -> employeeService.listEmployees(userId, storeId, 0, 10));
 
         verify(userRepository, never()).findEmployeesByStore(any(), anyInt(), anyInt());
+    }
+
+    // Only the OWNER manages an ADMIN
+    @Test
+    void should_let_owner_remove_and_demote_an_admin() {
+        UUID requesterId = UUID.randomUUID();
+        UUID storeId = UUID.randomUUID();
+        UUID adminId = UUID.randomUUID();
+        UserRole admin = mockAdminInStore(requesterId, storeId, adminId);
+        when(userRoleRepository.userHasRoleInStore(requesterId, "OWNER", storeId)).thenReturn(true);
+
+        employeeService.updateEmployeeRole(requesterId, storeId, adminId, roleRequest("STAFF"));
+        assertEquals("STAFF", admin.role.name);
+
+        admin.role = employeeRole("ADMIN").role;
+        employeeService.deleteEmployee(requesterId, adminId, storeId);
+        verify(userRoleRepository).delete(admin);
+    }
+
+    @Test
+    void should_not_let_admin_remove_or_demote_an_admin() {
+        UUID requesterId = UUID.randomUUID();
+        UUID storeId = UUID.randomUUID();
+
+        // Another ADMIN, and the requester itself
+        for (UUID adminId : List.of(UUID.randomUUID(), requesterId)) {
+            UserRole admin = mockAdminInStore(requesterId, storeId, adminId);
+
+            assertThrows(ForbiddenException.class, () -> employeeService.updateEmployeeRole(
+                    requesterId, storeId, adminId, roleRequest("STAFF")));
+            assertThrows(ForbiddenException.class,
+                    () -> employeeService.deleteEmployee(requesterId, adminId, storeId));
+
+            assertEquals("ADMIN", admin.role.name);
+        }
+        verify(userRoleRepository, never()).delete(any(UserRole.class));
+    }
+
+    @Test
+    void should_let_admin_change_and_remove_a_manager() {
+        UUID requesterId = UUID.randomUUID();
+        UUID storeId = UUID.randomUUID();
+        UUID managerId = UUID.randomUUID();
+        UserRole manager = mockAdminInStore(requesterId, storeId, managerId);
+        manager.role = employeeRole("MANAGER").role;
+
+        employeeService.updateEmployeeRole(requesterId, storeId, managerId, roleRequest("STAFF"));
+        assertEquals("STAFF", manager.role.name);
+        employeeService.deleteEmployee(requesterId, managerId, storeId);
+
+        verify(userRoleRepository).delete(manager);
+    }
+
+    /** The requester may write in the store, and the target is an ADMIN there. */
+    private UserRole mockAdminInStore(UUID requesterId, UUID storeId, UUID targetId) {
+        UserRole target = employeeRole("ADMIN");
+        when(storeRepository.findByIdOptional(storeId)).thenReturn(Optional.of(new Store()));
+        when(userRoleRepository.userHasAnyRoleInStore(requesterId, Set.of("OWNER", "ADMIN"), storeId))
+                .thenReturn(true);
+        when(roleRepository.findByName("STAFF")).thenReturn(Optional.of(employeeRole("STAFF").role));
+        when(userRoleRepository.findEmployeeRoleInStore(targetId, storeId)).thenReturn(Optional.of(target));
+        return target;
+    }
+
+    private UserRole employeeRole(String roleName) {
+        UserRole userRole = new UserRole();
+        userRole.user = new User();
+        userRole.role = new Role();
+        userRole.role.name = roleName;
+        return userRole;
+    }
+
+    private UpdateEmployeeRoleRequest roleRequest(String role) {
+        UpdateEmployeeRoleRequest request = new UpdateEmployeeRoleRequest();
+        request.role = role;
+        return request;
     }
 
     @Test

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { api, router } from "../../test/mocks";
+import { api, route, router } from "../../test/mocks";
 import { click, field, loginAs, mountPage, ok, rejection, resetPage, submit } from "../../test/page";
 import { useAuthStore } from "../../stores/auth";
 import Forbidden from "../Forbidden.vue";
@@ -39,6 +39,23 @@ describe("Login", () => {
     });
     expect(useAuthStore().isAuthenticated).toBe(true);
     expect(router.push).toHaveBeenCalledWith({ name: "dashboard" });
+  });
+
+  it.each([
+    ["CUSTOMER", ["CUSTOMER"], "/checkout"],
+    ["CUSTOMER", undefined, "/checkout"],
+    ["OWNER", ["CUSTOMER"], { name: "dashboard" }],
+  ])("opens the page a guest asked for: %s, allowed roles %s", async (role, roles, expected) => {
+    route.query = { redirect: "/checkout" };
+    router.resolve.mockImplementation((path) => ({ path, meta: { roles } }));
+    api.post.mockResolvedValue(ok({ user: { email: "budi@mail.com", roles: [role] } }));
+    const wrapper = await mountPage(Login);
+
+    await fill(wrapper, ["budi@mail.com", "password123"]);
+    await submit(wrapper);
+
+    const target = router.push.mock.lastCall[0];
+    expect(target.path ?? target).toEqual(expected);
   });
 
   it.each([
@@ -96,6 +113,7 @@ describe.each([
     [["", ...valid.slice(1)], "Full name is required"],
     [["Budi", "wrong", "password123", "password123"], "Please enter a valid email"],
     [["Budi", "budi@mail.com", "1234567", "1234567"], "Password must be at least 8 characters"],
+    [["Budi", "budi@mail.com", "a".repeat(73), "a".repeat(73)], "Password must be at most 72 characters"],
     [["Budi", "budi@mail.com", "password123", "password124"], "Passwords do not match"],
   ])("does not send %j", async (values, message) => {
     const wrapper = await mountPage(page);

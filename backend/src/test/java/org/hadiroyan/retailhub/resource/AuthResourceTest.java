@@ -113,6 +113,8 @@ class AuthResourceTest {
                 .then()
                 .statusCode(401)
                 .body("status", equalTo(401));
+
+        otpRateLimiter.resetLoginAttempts(DISABLED_USER_EMAIL);
     }
 
     @Test
@@ -606,6 +608,64 @@ class AuthResourceTest {
                 .post(BASE_PATH + "/change-password")
                 .then()
                 .statusCode(401);
+    }
+
+    // ended sessions
+    @Test
+    void should_reject_the_old_cookie_after_logout_but_keep_other_sessions() {
+        String loggedOut = loginAndGetCookie(CUSTOMER_EMAIL, TEST_PASSWORD);
+        String otherDevice = loginAndGetCookie(CUSTOMER_EMAIL, TEST_PASSWORD);
+
+        given().cookie("jwt", loggedOut).post(BASE_PATH + "/logout").then().statusCode(200);
+
+        assertMeStatus(loggedOut, 401);
+        assertMeStatus(otherDevice, 200);
+    }
+
+    @Test
+    void should_still_open_public_pages_and_login_with_an_ended_session() {
+        String ended = loginAndGetCookie(CUSTOMER_EMAIL, TEST_PASSWORD);
+        given().cookie("jwt", ended).post(BASE_PATH + "/logout").then().statusCode(200);
+
+        given().cookie("jwt", ended).get("/api/v1/products").then().statusCode(200);
+        given().cookie("jwt", ended).post(BASE_PATH + "/logout").then().statusCode(200);
+        given()
+                .cookie("jwt", ended)
+                .contentType(ContentType.JSON)
+                .body("{ \"email\": \"%s\", \"password\": \"%s\" }".formatted(CUSTOMER_EMAIL, TEST_PASSWORD))
+                .post(BASE_PATH + "/login")
+                .then()
+                .statusCode(200);
+    }
+
+    @Test
+    void should_end_every_session_of_only_that_user_after_password_change() throws InterruptedException {
+        String email = "endsessions@integration.test";
+        String thisDevice = registerCustomerAndGetCookie(email);
+        String otherDevice = loginAndGetCookie(email, "SecurePass123");
+        String otherUser = loginAndGetCookie(CUSTOMER_EMAIL, TEST_PASSWORD);
+
+        given()
+                .cookie("jwt", thisDevice)
+                .contentType(ContentType.JSON)
+                .body(changePasswordBody("SecurePass123", "NewSecure456", "NewSecure456"))
+                .post(BASE_PATH + "/change-password")
+                .then()
+                .statusCode(200);
+
+        assertMeStatus(thisDevice, 401);
+        assertMeStatus(otherDevice, 401);
+        assertMeStatus(otherUser, 200);
+
+        // A JWT stores its issue time in whole seconds
+        Thread.sleep(1100);
+        assertMeStatus(loginAndGetCookie(email, "NewSecure456"), 200);
+
+        cleanupUser(email);
+    }
+
+    private void assertMeStatus(String jwtCookie, int status) {
+        given().cookie("jwt", jwtCookie).contentType(ContentType.JSON).get(BASE_PATH + "/me").then().statusCode(status);
     }
 
     // role check

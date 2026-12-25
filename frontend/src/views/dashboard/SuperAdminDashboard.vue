@@ -105,7 +105,7 @@
         </div>
 
         <!-- Status change modal -->
-        <StatusChangeModal v-model="showStatusModal" :target-status="targetStatus" :loading="statusLoading"
+        <StatusChangeModal v-model="showStatusModal" :target-status="targetStatus" :loading="statusLoading" :error="statusError"
             @confirm="handleStatusChange" />
 
     </DashboardLayout>
@@ -126,20 +126,25 @@ const pageSize = ref(10);
 
 const showStatusModal = ref(false);
 const statusLoading = ref(false);
+const statusError = ref(null);
 const targetStatus = ref('');
 const selectedStore = ref(null);
 
 const openStatusModal = (store, status) => {
     selectedStore.value = store;
     targetStatus.value = status;
+    statusError.value = null;
     showStatusModal.value = true;
 };
 
 const handleStatusChange = async (status) => {
     statusLoading.value = true;
+    statusError.value = null;
     try {
         await storeStore.updateStoreStatus(selectedStore.value.id, status);
         showStatusModal.value = false;
+    } catch (err) {
+        statusError.value = err.response?.data?.message || 'Failed to update status';
     } finally {
         statusLoading.value = false;
     }

@@ -2,6 +2,7 @@ package org.hadiroyan.retailhub.dto.request;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 
 public class UpdateOrderStatusRequest {
 
@@ -10,5 +11,6 @@ public class UpdateOrderStatusRequest {
     public String status;
 
     // Optional — untuk SHIPPED status
+    @Size(max = 100, message = "Tracking number must not exceed 100 characters")
     public String trackingNumber;
 }

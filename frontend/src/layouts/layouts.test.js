@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { mount } from "@vue/test-utils";
-import { api, router } from "../test/mocks";
+import { api, route, router } from "../test/mocks";
 import { click, findButtons, loginAs, mountPage, resetPage, textOf } from "../test/page";
 import { useAuthStore } from "../stores/auth";
 import { useCartStore } from "../stores/cartStore";
@@ -52,7 +52,7 @@ describe.each([["DefaultLayout", DefaultLayout], ["CustomerLayout", CustomerLayo
 
     expect(api.post).toHaveBeenCalledWith("/api/auth/logout");
     expect(useAuthStore().isAuthenticated).toBe(false);
-    expect(router.push).toHaveBeenCalledWith({ name: "login" });
+    expect(window.location.assign).toHaveBeenCalledExactlyOnceWith("/login");
   });
 
   it("closes the account menu on a click outside it", async () => {
@@ -139,6 +139,28 @@ describe("DashboardLayout", () => {
     expect(router.push).toHaveBeenCalledWith({ name: "owner-stores" });
   });
 
+  it.each([
+    ["s1", store],
+    ["not-mine", null],
+  ])("takes the store %s from the URL after a refresh", async (storeId, expected) => {
+    loginAs("OWNER", { stores: [{ id: "s2", name: "Toko B" }, store] });
+    route.params = { storeId };
+    const wrapper = await show(DashboardLayout);
+
+    expect(useStoreStore().activeStore).toEqual(expected);
+    expect(labels(wrapper).includes("Settings")).toBe(!!expected);
+  });
+
+  it("keeps the full data of the store that is already open", async () => {
+    const full = { ...store, address: "Jakarta" };
+    loginAs("OWNER", { stores: [store] });
+    route.params = { storeId: "s1" };
+    useStoreStore().setActiveStore(full);
+    await show(DashboardLayout);
+
+    expect(useStoreStore().activeStore).toEqual(full);
+  });
+
   it("shows no store menu to an unknown role", async () => {
     loginAs("OTHER");
     const menu = labels(await show(DashboardLayout));
@@ -155,6 +177,6 @@ describe("DashboardLayout", () => {
     await click(wrapper, "Logout");
 
     expect(useAuthStore().isAuthenticated).toBe(false);
-    expect(router.push).toHaveBeenCalledWith({ name: "login" });
+    expect(window.location.assign).toHaveBeenCalledExactlyOnceWith("/login");
   });
 });

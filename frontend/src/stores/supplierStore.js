@@ -18,6 +18,7 @@ export const useSupplierStore = defineStore("supplier", () => {
   const currentPurchaseOrder = ref(null);
 
   const loading = ref(false);
+  // Only for a failed load: it replaces the list. Create, update and delete throw, the form or dialog shows it.
   const error = ref(null);
 
   // =========================================================================
@@ -60,9 +61,6 @@ export const useSupplierStore = defineStore("supplier", () => {
       suppliers.value.unshift(response.data);
       totalSuppliers.value++;
       return response.data;
-    } catch (err) {
-      error.value = err.response?.data?.message || "Failed to create supplier";
-      throw err;
     } finally {
       loading.value = false;
     }
@@ -76,9 +74,6 @@ export const useSupplierStore = defineStore("supplier", () => {
       const index = suppliers.value.findIndex((s) => s.id === id);
       if (index !== -1) suppliers.value[index] = response.data;
       return response.data;
-    } catch (err) {
-      error.value = err.response?.data?.message || "Failed to update supplier";
-      throw err;
     } finally {
       loading.value = false;
     }
@@ -91,9 +86,6 @@ export const useSupplierStore = defineStore("supplier", () => {
       await supplierService.deleteSupplier(storeId, id);
       suppliers.value = suppliers.value.filter((s) => s.id !== id);
       totalSuppliers.value--;
-    } catch (err) {
-      error.value = err.response?.data?.message || "Failed to delete supplier";
-      throw err;
     } finally {
       loading.value = false;
     }
@@ -139,9 +131,6 @@ export const useSupplierStore = defineStore("supplier", () => {
       purchaseOrders.value.unshift(response.data);
       totalPurchaseOrders.value++;
       return response.data;
-    } catch (err) {
-      error.value = err.response?.data?.message || "Failed to create purchase order";
-      throw err;
     } finally {
       loading.value = false;
     }
@@ -158,9 +147,6 @@ export const useSupplierStore = defineStore("supplier", () => {
         currentPurchaseOrder.value = response.data;
       }
       return response.data;
-    } catch (err) {
-      error.value = err.response?.data?.message || "Failed to update purchase order status";
-      throw err;
     } finally {
       loading.value = false;
     }

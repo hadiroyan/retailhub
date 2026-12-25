@@ -14,7 +14,7 @@
 
         <!-- Form card -->
         <div class="bg-white rounded-xl border border-gray-200 p-6 max-w-2xl">
-            <StoreForm :loading="loading" :server-error="error" @submit="handleSubmit"
+            <StoreForm :loading="loading" :server-error="formError" @submit="handleSubmit"
                 @cancel="router.push({ name: ROUTE_NAMES.OWNER_STORES })" />
         </div>
 
@@ -22,6 +22,7 @@
 </template>
 
 <script setup>
+import { ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { storeToRefs } from 'pinia';
 import DashboardLayout from '../../layouts/DashboardLayout.vue';
@@ -31,14 +32,16 @@ import { ROUTE_NAMES } from '../../utils/constants';
 
 const router = useRouter();
 const storeStore = useStoreStore();
-const { loading, error } = storeToRefs(storeStore);
+const { loading } = storeToRefs(storeStore);
+const formError = ref(null);
 
 const handleSubmit = async (data) => {
+    formError.value = null;
     try {
         await storeStore.createStore(data);
         router.push({ name: ROUTE_NAMES.OWNER_STORES });
-    } catch {
-        //  The error has been handled in storeStore
+    } catch (err) {
+        formError.value = err.response?.data?.message || 'Failed to create store';
     }
 };
 </script>

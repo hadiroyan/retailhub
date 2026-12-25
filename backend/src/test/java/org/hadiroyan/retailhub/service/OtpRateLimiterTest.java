@@ -3,6 +3,7 @@ package org.hadiroyan.retailhub.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Duration;
 import java.util.UUID;
 
 import org.junit.jupiter.api.AfterEach;
@@ -65,6 +66,36 @@ class OtpRateLimiterTest {
         otpRateLimiter.incrementVerifyAttempt(userId);
 
         assertEquals(0, otpRateLimiter.peek(userId));
+    }
+
+    // incrementLoginAttempt() and resetLoginAttempts()
+    @Test
+    void should_count_login_attempts_per_email_until_reset() {
+        String email = UUID.randomUUID() + "@test.com";
+        String key = "login:attempt:count:" + email;
+
+        assertEquals(1, otpRateLimiter.incrementLoginAttempt(email, Duration.ofMinutes(15)));
+        assertEquals(2, otpRateLimiter.incrementLoginAttempt(email, Duration.ofMinutes(30)));
+        long ttl = redis.key().ttl(key);
+        assertTrue(ttl > 0 && ttl <= 900, "a new attempt must not extend the window, ttl=" + ttl);
+
+        otpRateLimiter.resetLoginAttempts(UUID.randomUUID() + "@test.com");
+        assertEquals("2", redis.value(String.class).get(key));
+
+        otpRateLimiter.resetLoginAttempts(email);
+        assertEquals(1, otpRateLimiter.incrementLoginAttempt(email, Duration.ofMinutes(15)));
+        otpRateLimiter.resetLoginAttempts(email);
+    }
+
+    @Test
+    void should_give_a_counter_without_expiry_a_new_expiry() {
+        String email = UUID.randomUUID() + "@test.com";
+        redis.value(String.class).set("login:attempt:count:" + email, "99");
+
+        otpRateLimiter.incrementLoginAttempt(email, Duration.ofMinutes(15));
+
+        assertTrue(redis.key().ttl("login:attempt:count:" + email) > 0);
+        otpRateLimiter.resetLoginAttempts(email);
     }
 
     // peek()

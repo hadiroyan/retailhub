@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { api, router } from "../../test/mocks";
+import { api } from "../../test/mocks";
 import { click, field, findButtons, loginAs, mountPage, ok, rejection, resetPage } from "../../test/page";
 import { useAuthStore } from "../../stores/auth";
 import Profile from "./Profile.vue";
@@ -71,7 +71,7 @@ describe("Profile", () => {
     await click(wrapper, "Login Again");
 
     expect(useAuthStore().isAuthenticated).toBe(false);
-    expect(router.push).toHaveBeenCalledWith({ name: "login" });
+    expect(window.location.assign).toHaveBeenCalledExactlyOnceWith("/login");
   });
 
   it.each([

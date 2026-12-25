@@ -129,6 +129,7 @@ onMounted(async () => {
     await Promise.all([
         storeStore.fetchStoreBySlug(activeStore.value?.slug),
         storeStore.fetchInternalProducts(id),
+        storeStore.fetchLowStockCount(id),
         storeStore.fetchCategories(id),
         storeStore.fetchEmployees(id),
     ]);

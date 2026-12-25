@@ -9,6 +9,7 @@ import org.hadiroyan.retailhub.dto.request.UpdateStoreRequest;
 import org.hadiroyan.retailhub.dto.request.UpdateStoreStatusRequest;
 import org.hadiroyan.retailhub.dto.response.PagedResponse;
 import org.hadiroyan.retailhub.dto.response.StoreResponse;
+import org.hadiroyan.retailhub.exception.ConflictException;
 import org.hadiroyan.retailhub.exception.ForbiddenException;
 import org.hadiroyan.retailhub.exception.NotFoundException;
 import org.hadiroyan.retailhub.mapper.StoreMapper;
@@ -17,6 +18,8 @@ import org.hadiroyan.retailhub.model.Store;
 import org.hadiroyan.retailhub.model.StoreStatus;
 import org.hadiroyan.retailhub.model.User;
 import org.hadiroyan.retailhub.model.UserRole;
+import org.hadiroyan.retailhub.repository.OrderRepository;
+import org.hadiroyan.retailhub.repository.PurchaseOrderRepository;
 import org.hadiroyan.retailhub.repository.RoleRepository;
 import org.hadiroyan.retailhub.repository.StoreRepository;
 import org.hadiroyan.retailhub.repository.UserRepository;
@@ -47,6 +50,12 @@ public class StoreService {
 
     @Inject
     StoreMapper storeMapper;
+
+    @Inject
+    OrderRepository orderRepository;
+
+    @Inject
+    PurchaseOrderRepository purchaseOrderRepository;
 
     @Inject
     SlugUtil slugUtil;
@@ -179,7 +188,6 @@ public class StoreService {
         assertCanModify(store, userId, roles);
 
         store.name = request.name;
-        store.slug = slugUtil.generateUniqueSlugForUpdate(request.name, storeId);
         store.description = request.description;
         store.address = request.address;
         store.phone = request.phone;
@@ -209,6 +217,11 @@ public class StoreService {
             LOG.warnf("action=FORBIDDEN_DELETE_SUSPENDED_STORE userId=%s storeId=%s",
                     userId, storeId);
             throw new ForbiddenException("Only SUPER_ADMIN can delete a suspended store");
+        }
+
+        if (orderRepository.countByStore(storeId, null) > 0 || purchaseOrderRepository.countByStore(storeId, null) > 0) {
+            LOG.warnf("action=DELETE_STORE_IN_USE userId=%s storeId=%s", userId, storeId);
+            throw new ConflictException("Store has orders and cannot be deleted. Set it to CLOSED to hide it.");
         }
 
         storeRepository.delete(store);

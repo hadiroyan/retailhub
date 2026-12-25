@@ -18,6 +18,7 @@ import java.util.UUID;
 import org.hadiroyan.retailhub.dto.request.CreateStoreRequest;
 import org.hadiroyan.retailhub.dto.request.UpdateStoreStatusRequest;
 import org.hadiroyan.retailhub.dto.response.StoreResponse;
+import org.hadiroyan.retailhub.exception.ConflictException;
 import org.hadiroyan.retailhub.exception.ForbiddenException;
 import org.hadiroyan.retailhub.exception.NotFoundException;
 import org.hadiroyan.retailhub.mapper.StoreMapper;
@@ -26,6 +27,8 @@ import org.hadiroyan.retailhub.model.Store;
 import org.hadiroyan.retailhub.model.StoreStatus;
 import org.hadiroyan.retailhub.model.User;
 import org.hadiroyan.retailhub.model.UserRole;
+import org.hadiroyan.retailhub.repository.OrderRepository;
+import org.hadiroyan.retailhub.repository.PurchaseOrderRepository;
 import org.hadiroyan.retailhub.repository.RoleRepository;
 import org.hadiroyan.retailhub.repository.StoreRepository;
 import org.hadiroyan.retailhub.repository.UserRepository;
@@ -58,6 +61,12 @@ public class StoreServiceTest {
 
     @Mock
     RoleRepository roleRepository;
+
+    @Mock
+    OrderRepository orderRepository;
+
+    @Mock
+    PurchaseOrderRepository purchaseOrderRepository;
 
     @Mock
     SlugUtil slugUtil;
@@ -212,6 +221,17 @@ public class StoreServiceTest {
         verify(storeRepository).delete(mockStore);
     }
 
+    @Test
+    void should_not_delete_store_with_only_purchase_orders() {
+        when(storeRepository.findByIdOptional(storeId)).thenReturn(Optional.of(mockStore));
+        when(purchaseOrderRepository.countByStore(storeId, null)).thenReturn(1L);
+
+        assertThrows(ConflictException.class,
+                () -> storeService.deleteStore(storeId, ownerId, Set.of("OWNER")));
+
+        verify(storeRepository, never()).delete(any(Store.class));
+    }
+
     // Update Status
     @Test
     void should_allow_SUPER_ADMIN_to_SUSPEND_store() {
@@ -333,13 +353,12 @@ public class StoreServiceTest {
         request.phone = "0812";
 
         when(storeRepository.findByIdOptional(storeId)).thenReturn(Optional.of(mockStore));
-        when(slugUtil.generateUniqueSlugForUpdate("New Store", storeId)).thenReturn("new-store");
         when(storeMapper.toResponse(mockStore)).thenReturn(mockStoreResponse);
 
         storeService.updateStore(storeId, ownerId, Set.of("OWNER"), request);
 
         assertEquals("New Store", mockStore.name);
-        assertEquals("new-store", mockStore.slug);
+        assertEquals("old-store", mockStore.slug, "links to the store must keep working");
         assertEquals("0812", mockStore.phone);
     }
 

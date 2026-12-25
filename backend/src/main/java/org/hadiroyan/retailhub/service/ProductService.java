@@ -161,6 +161,13 @@ public class ProductService {
         return new PagedResponse<>(content, page, size, total);
     }
 
+    public long countLowStock(UUID storeId, UUID userId) {
+        findStoreOrThrow(storeId);
+        checkReadPermission(userId, storeId);
+
+        return productRepository.countLowStock(storeId);
+    }
+
     public ProductResponse getProductBySku(UUID storeId, String sku) {
 
         LOG.debugf("action=GET_PRODUCT_BY_SKU_START storeId=%s sku=%s", storeId, sku);
@@ -218,9 +225,16 @@ public class ProductService {
         product.description = request.description;
         product.price = request.price;
         product.costPrice = request.costPrice;
-        product.stockQuantity = request.stockQuantity;
-        product.minStockLevel = request.minStockLevel;
-        product.status = request.status;
+        // not sent = keep: these columns are NOT NULL, and stock may have changed since the form was opened
+        if (request.stockQuantity != null) {
+            product.stockQuantity = request.stockQuantity;
+        }
+        if (request.minStockLevel != null) {
+            product.minStockLevel = request.minStockLevel;
+        }
+        if (request.status != null) {
+            product.status = request.status;
+        }
         product.category = category;
 
         LOG.infof("action=UPDATE_PRODUCT_SUCCESS userId=%s storeId=%s productId=%s sku=%s categoryId=%s",

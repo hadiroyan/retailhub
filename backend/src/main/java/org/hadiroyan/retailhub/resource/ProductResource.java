@@ -99,6 +99,14 @@ public class ProductResource {
     }
 
     @GET
+    @Path("/internal/low-stock-count")
+    @RolesAllowed({ "OWNER", "ADMIN", "MANAGER", "STAFF" })
+    public Response countLowStock(@PathParam("storeId") UUID storeId) {
+        long count = productService.countLowStock(storeId, currentUser.getUserId());
+        return Response.ok(ApiResponse.success("Low stock products counted successfully", count)).build();
+    }
+
+    @GET
     @Path("/{sku}")
     @PermitAll
     public Response getProductBySku(

@@ -63,13 +63,14 @@
 
 <script setup>
 import { ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from '../../stores/auth';
 import { ROUTE_NAMES } from '../../utils/constants';
 import AuthLayout from '../../layouts/AuthLayout.vue';
 import Button from '../../components/common/BaseButton.vue';
 import Input from '../../components/common/BaseInput.vue';
 
+const route = useRoute();
 const router = useRouter();
 const authStore = useAuthStore();
 
@@ -138,8 +139,10 @@ const handleLogin = async () => {
             password: password.value,
         });
 
-        // Redirect to dashboard on success
-        router.push({ name: ROUTE_NAMES.DASHBOARD });
+        // Open the page the guest asked for, unless this role cannot open it
+        const target = route.query.redirect && router.resolve(route.query.redirect);
+        const allowed = target && (!target.meta.roles || target.meta.roles.includes(authStore.userRole));
+        router.push(allowed ? target : { name: ROUTE_NAMES.DASHBOARD });
     } catch (error) {
         console.error('Login failed:', error);
     }

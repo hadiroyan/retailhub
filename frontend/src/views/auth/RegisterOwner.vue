@@ -34,7 +34,7 @@
                 <div class="relative">
                     <Input v-model="password" :type="showPassword ? 'text' : 'password'" label="Password"
                         placeholder="Create a strong password" :error="passwordError"
-                        help-text="Min 8 characters (max 128)" required @blur="validatePassword" />
+                        help-text="Min 8 characters (max 72)" required @blur="validatePassword" />
 
                     <span class="absolute right-3 top-7 p-1 cursor-pointer z-10" @click="showPassword = !showPassword">
                         <i :class="['fas', showPassword ? 'fa-eye' : 'fa-eye-slash']"></i>
@@ -162,8 +162,8 @@ const validatePassword = () => {
         passwordError.value = 'Password must be at least 8 characters';
         return false;
     }
-    if (password.value.length > 128) {
-        passwordError.value = 'Password must be at most 128 characters';
+    if (password.value.length > 72) {
+        passwordError.value = 'Password must be at most 72 characters';
         return false;
     }
     passwordError.value = '';

@@ -30,6 +30,7 @@ export const useStoreStore = defineStore("store", () => {
 
   // Loading & error state
   const loading = ref(false);
+  // Only for a failed load: it replaces the list. Create, update and delete throw, the form or dialog shows it.
   const error = ref(null);
 
   // =========================================================================
@@ -72,9 +73,6 @@ export const useStoreStore = defineStore("store", () => {
       stores.value.unshift(response.data);
       totalStores.value++;
       return response.data;
-    } catch (err) {
-      error.value = err.response?.data?.message || "Failed to create store";
-      throw err;
     } finally {
       loading.value = false;
     }
@@ -89,9 +87,6 @@ export const useStoreStore = defineStore("store", () => {
       if (index !== -1) stores.value[index] = response.data;
       if (activeStore.value?.id === id) activeStore.value = response.data;
       return response.data;
-    } catch (err) {
-      error.value = err.response?.data?.message || "Failed to update store";
-      throw err;
     } finally {
       loading.value = false;
     }
@@ -104,9 +99,6 @@ export const useStoreStore = defineStore("store", () => {
       await storeService.deleteStore(id);
       stores.value = stores.value.filter((s) => s.id !== id);
       totalStores.value--;
-    } catch (err) {
-      error.value = err.response?.data?.message || "Failed to delete store";
-      throw err;
     } finally {
       loading.value = false;
     }
@@ -121,9 +113,6 @@ export const useStoreStore = defineStore("store", () => {
       if (index !== -1) stores.value[index] = response.data;
       if (activeStore.value?.id === id) activeStore.value = response.data;
       return response.data;
-    } catch (err) {
-      error.value = err.response?.data?.message || "Failed to update status";
-      throw err;
     } finally {
       loading.value = false;
     }
@@ -158,9 +147,6 @@ export const useStoreStore = defineStore("store", () => {
       employees.value.unshift(response.data);
       totalEmployees.value++;
       return response.data;
-    } catch (err) {
-      error.value = err.response?.data?.message || "Failed to create employee";
-      throw err;
     } finally {
       loading.value = false;
     }
@@ -178,9 +164,6 @@ export const useStoreStore = defineStore("store", () => {
       const index = employees.value.findIndex((e) => e.id === userId);
       if (index !== -1) employees.value[index] = response.data;
       return response.data;
-    } catch (err) {
-      error.value = err.response?.data?.message || "Failed to update role";
-      throw err;
     } finally {
       loading.value = false;
     }
@@ -193,9 +176,6 @@ export const useStoreStore = defineStore("store", () => {
       await storeService.removeEmployee(storeId, userId);
       employees.value = employees.value.filter((e) => e.id !== userId);
       totalEmployees.value--;
-    } catch (err) {
-      error.value = err.response?.data?.message || "Failed to remove employee";
-      throw err;
     } finally {
       loading.value = false;
     }
@@ -230,10 +210,6 @@ export const useStoreStore = defineStore("store", () => {
       categories.value.unshift(response.data);
       totalCategories.value++;
       return response.data;
-    } catch (err) {
-      error.value =
-        err.response?.data?.message || "Failed to create category";
-      throw err;
     } finally {
       loading.value = false;
     }
@@ -247,10 +223,6 @@ export const useStoreStore = defineStore("store", () => {
       const index = categories.value.findIndex((c) => c.id === id);
       if (index !== -1) categories.value[index] = response.data;
       return response.data;
-    } catch (err) {
-      error.value =
-        err.response?.data?.message || "Failed to update category";
-      throw err;
     } finally {
       loading.value = false;
     }
@@ -263,10 +235,6 @@ export const useStoreStore = defineStore("store", () => {
       await storeService.deleteCategory(storeId, id);
       categories.value = categories.value.filter((c) => c.id !== id);
       totalCategories.value--;
-    } catch (err) {
-      error.value =
-        err.response?.data?.message || "Failed to delete category";
-      throw err;
     } finally {
       loading.value = false;
     }
@@ -298,9 +266,6 @@ export const useStoreStore = defineStore("store", () => {
       products.value.unshift(response.data);
       totalProducts.value++;
       return response.data;
-    } catch (err) {
-      error.value = err.response?.data?.message || "Failed to create product";
-      throw err;
     } finally {
       loading.value = false;
     }
@@ -314,9 +279,6 @@ export const useStoreStore = defineStore("store", () => {
       const index = products.value.findIndex((p) => p.id === id);
       if (index !== -1) products.value[index] = response.data;
       return response.data;
-    } catch (err) {
-      error.value = err.response?.data?.message || "Failed to update product";
-      throw err;
     } finally {
       loading.value = false;
     }
@@ -329,9 +291,6 @@ export const useStoreStore = defineStore("store", () => {
       await storeService.deleteProduct(storeId, id);
       products.value = products.value.filter((p) => p.id !== id);
       totalProducts.value--;
-    } catch (err) {
-      error.value = err.response?.data?.message || "Failed to delete product";
-      throw err;
     } finally {
       loading.value = false;
     }
@@ -358,16 +317,21 @@ export const useStoreStore = defineStore("store", () => {
       const response = await storeService.getInternalProducts(storeId, params);
       products.value = response.data.content;
       totalProducts.value = response.data.totalElements;
-
-      lowStockProducts.value = 0;
-      for (let index = 0; index < products.value.length; index++) {
-        const element = products.value[index];
-        if (element.stockQuantity < element.minStockLevel) {
-          lowStockProducts.value++;
-        }
-      }
     } catch (err) {
       error.value = err.response?.data?.message || "Failed to load products";
+    } finally {
+      loading.value = false;
+    }
+  }
+
+  async function fetchLowStockCount(storeId) {
+    loading.value = true;
+    error.value = null;
+    try {
+      const response = await storeService.getLowStockCount(storeId);
+      lowStockProducts.value = response.data;
+    } catch (err) {
+      error.value = err.response?.data?.message || "Failed to load low stock products";
     } finally {
       loading.value = false;
     }
@@ -382,9 +346,6 @@ export const useStoreStore = defineStore("store", () => {
       const index = products.value.findIndex(p => p.id === productId);
       if (index !== -1) products.value[index] = response.data;
       return response.data;
-    } catch (err) {
-      error.value = err.response?.data?.message || 'Failed to upload image';
-      throw err;
     } finally {
       loading.value = false;
     }
@@ -398,9 +359,6 @@ export const useStoreStore = defineStore("store", () => {
       const index = products.value.findIndex(p => p.id === productId);
       if (index !== -1) products.value[index] = response.data;
       return response.data;
-    } catch (err) {
-      error.value = err.response?.data?.message || 'Failed to delete image';
-      throw err;
     } finally {
       loading.value = false;
     }
@@ -459,6 +417,7 @@ export const useStoreStore = defineStore("store", () => {
     fetchProducts,
     fetchProductDetail,
     fetchInternalProducts,
+    fetchLowStockCount,
     createProduct,
     updateProduct,
     deleteProduct,

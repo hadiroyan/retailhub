@@ -64,7 +64,7 @@ class ValidationUtilsTest {
     @Test
     void should_accept_password_at_length_limits() {
         assertDoesNotThrow(() -> ValidationUtils.validatePassword("a".repeat(8)));
-        assertDoesNotThrow(() -> ValidationUtils.validatePassword("a".repeat(128)));
+        assertDoesNotThrow(() -> ValidationUtils.validatePassword("a".repeat(72)));
     }
 
     @Test
@@ -72,7 +72,9 @@ class ValidationUtilsTest {
         assertThrows(ValidationException.class, () -> ValidationUtils.validatePassword(null));
         assertThrows(ValidationException.class, () -> ValidationUtils.validatePassword(""));
         assertThrows(WeakPasswordException.class, () -> ValidationUtils.validatePassword("a".repeat(7)));
-        assertThrows(ValidationException.class, () -> ValidationUtils.validatePassword("a".repeat(129)));
+        assertThrows(ValidationException.class, () -> ValidationUtils.validatePassword("a".repeat(73)));
+        // 37 characters, 74 bytes
+        assertThrows(ValidationException.class, () -> ValidationUtils.validatePassword("\u00e9".repeat(37)));
     }
 
     // validateFullName()

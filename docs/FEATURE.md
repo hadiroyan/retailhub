@@ -37,6 +37,8 @@ This document describes the current development status of RetailHub.
 - JWT signed using RSA-256
 - HttpOnly cookies (XSS protection)
 - SameSite=Strict (basic CSRF protection)
+- Login locked for 15 minutes after 10 failed attempts per email
+- Logout and password change revoke the JWT (kept in Redis until it expires)
 
 ### 5. Store Management
 
@@ -60,7 +62,7 @@ This document describes the current development status of RetailHub.
 
 ### 8. Sales & Orders
 
-- Customer checkout and order placement
+- Customer checkout and order placement, refused above the available stock
 - Order status flow: `PENDING → PROCESSING → SHIPPED → DELIVERED`
 - Order cancellation from `PENDING` or `PROCESSING` (with automatic stock return)
 - Order tracking for customers

@@ -9,6 +9,7 @@ import org.hadiroyan.retailhub.dto.request.UpdateSupplierRequest;
 import org.hadiroyan.retailhub.dto.response.PagedResponse;
 import org.hadiroyan.retailhub.dto.response.SupplierResponse;
 import org.hadiroyan.retailhub.exception.BadRequestException;
+import org.hadiroyan.retailhub.exception.ConflictException;
 import org.hadiroyan.retailhub.exception.NotFoundException;
 import org.hadiroyan.retailhub.mapper.SupplierMapper;
 import org.hadiroyan.retailhub.model.Store;
@@ -16,6 +17,7 @@ import org.hadiroyan.retailhub.model.Supplier;
 import org.hadiroyan.retailhub.repository.StoreRepository;
 import org.hadiroyan.retailhub.repository.SupplierRepository;
 import org.hadiroyan.retailhub.repository.UserRoleRepository;
+import org.hibernate.exception.ConstraintViolationException;
 import org.jboss.logging.Logger;
 
 import io.quarkus.logging.Log;
@@ -150,6 +152,13 @@ public class SupplierService {
 
         Supplier supplier = findSupplierOrThrow(supplierId, storeId);
         supplierRepository.delete(supplier);
+        try {
+            supplierRepository.flush();
+        } catch (ConstraintViolationException e) {
+            LOG.warnf("action=DELETE_SUPPLIER_IN_USE userId=%s storeId=%s supplierId=%s",
+                    userId, storeId, supplierId);
+            throw new ConflictException("Supplier is used in a purchase order and cannot be deleted");
+        }
 
         LOG.infof("action=DELETE_SUPPLIER_SUCCESS userId=%s storeId=%s supplierId=%s",
                 userId, storeId, supplierId);

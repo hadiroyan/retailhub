@@ -219,15 +219,13 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue';
-import { useRouter } from 'vue-router';
 import { storeToRefs } from 'pinia';
 import DashboardLayout from '../../layouts/DashboardLayout.vue';
 import CustomerLayout from '../../layouts/CustomerLayout.vue';
 import { useAuthStore } from '../../stores/auth';
-import { ROLES, ROUTE_NAMES } from '../../utils/constants';
+import { ROLES } from '../../utils/constants';
 import EmailOtpVerificationForm from '../../components/forms/EmailOtpVerificationForm.vue';
 
-const router = useRouter();
 const authStore = useAuthStore();
 const { user, userEmail, userRole } = storeToRefs(authStore);
 
@@ -387,6 +385,5 @@ const handleChangePassword = async () => {
 const handleSuccessConfirm = async () => {
     showSuccessModal.value = false;
     await authStore.logout();
-    router.push({ name: ROUTE_NAMES.LOGIN });
 };
 </script>

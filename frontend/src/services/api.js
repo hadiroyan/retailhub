@@ -31,6 +31,12 @@ api.interceptors.response.use(
   (error) => {
     console.error("Response Error:", error.response?.status, error.config?.url);
 
+    // Validation errors have a list of violations in place of a message
+    const data = error.response?.data;
+    if (data?.violations?.length && !data.message) {
+      data.message = data.violations.map((v) => v.message).join(", ");
+    }
+
     // Handle common errors
     if (error.response?.status === 401) {
       // Unauthorized - redirect to login

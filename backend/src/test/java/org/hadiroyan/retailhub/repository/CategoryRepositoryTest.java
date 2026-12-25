@@ -111,7 +111,7 @@ public class CategoryRepositoryTest {
         Category parent = createCategory(store, "Elektronik", "elektronik", null);
         createCategory(store, "Handphone", "handphone", parent); // child
 
-        List<Category> roots = categoryRepository.findRootsByStore(store.id);
+        List<Category> roots = categoryRepository.findRootsByStore(store.id, 0, 10);
 
         assertEquals(1, roots.size());
         assertEquals("Elektronik", roots.get(0).name);
@@ -122,7 +122,25 @@ public class CategoryRepositoryTest {
     void should_return_empty_when_store_has_no_categories() {
         Store store = createStore();
 
-        assertTrue(categoryRepository.findRootsByStore(store.id).isEmpty());
+        assertTrue(categoryRepository.findRootsByStore(store.id, 0, 10).isEmpty());
+    }
+
+    @Test
+    @TestTransaction
+    void should_return_root_categories_per_page() {
+        Store store = createStore();
+        createCategory(store, "Same", "same-1", null);
+        createCategory(store, "Same", "same-2", null);
+        createCategory(store, "Zebra", "zebra", null);
+
+        List<Category> first = categoryRepository.findRootsByStore(store.id, 0, 1);
+        List<Category> second = categoryRepository.findRootsByStore(store.id, 1, 1);
+        List<Category> last = categoryRepository.findRootsByStore(store.id, 1, 2);
+
+        assertEquals("Same", first.get(0).name);
+        assertEquals("Same", second.get(0).name);
+        assertNotEquals(first.get(0).id, second.get(0).id);
+        assertEquals(List.of("Zebra"), last.stream().map(c -> c.name).toList());
     }
 
     // Find child category by parent
@@ -163,12 +181,12 @@ public class CategoryRepositoryTest {
 
     @Test
     @TestTransaction
-    void should_count_all_categories_in_store() {
+    void should_count_only_root_categories() {
         Store store = createStore();
         Category parent = createCategory(store, "Elektronik", "elektronik", null);
         createCategory(store, "Handphone", "handphone", parent);
 
-        assertEquals(2, categoryRepository.countByStore(store.id));
+        assertEquals(1, categoryRepository.countRootsByStore(store.id));
     }
 
     @Test
@@ -179,8 +197,8 @@ public class CategoryRepositoryTest {
         createCategory(storeA, "Elektronik", "elektronik", null);
         createCategory(storeB, "Fashion", "fashion", null);
 
-        assertEquals(1, categoryRepository.countByStore(storeA.id));
-        assertEquals(1, categoryRepository.countByStore(storeB.id));
+        assertEquals(1, categoryRepository.countRootsByStore(storeA.id));
+        assertEquals(1, categoryRepository.countRootsByStore(storeB.id));
     }
 
     @Test
@@ -286,7 +304,7 @@ public class CategoryRepositoryTest {
 
     @Test
     void should_return_zero_categories_for_unknown_store() {
-        assertEquals(0, categoryRepository.countByStore(UUID.randomUUID()));
+        assertEquals(0, categoryRepository.countRootsByStore(UUID.randomUUID()));
         assertTrue(categoryRepository.findAllByStore(UUID.randomUUID(), 0, 10).isEmpty());
     }
 }

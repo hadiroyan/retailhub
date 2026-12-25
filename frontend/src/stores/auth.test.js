@@ -208,6 +208,8 @@ describe("auth store", () => {
   });
 
   describe("logout", () => {
+    beforeEach(() => vi.spyOn(window.location, "assign").mockImplementation(() => {}));
+
     it("clears the session", async () => {
       auth.user = owner;
       authService.logout.mockResolvedValue({});
@@ -215,6 +217,7 @@ describe("auth store", () => {
       await auth.logout();
 
       expect(auth.isAuthenticated).toBe(false);
+      expect(window.location.assign).toHaveBeenCalledExactlyOnceWith("/login");
     });
 
     it("clears the local session even when the server fails", async () => {
