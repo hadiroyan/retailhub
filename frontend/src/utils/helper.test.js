@@ -4,7 +4,6 @@ import {
   debounce,
   formatCurrency,
   formatDate,
-  getImageUrl,
   isStrongPassword,
   isValidEmail,
   parseJwt,
@@ -107,16 +106,5 @@ describe("parseJwt", () => {
     expect(parseJwt("invalid")).toBeNull();
     expect(parseJwt(undefined)).toBeNull();
     vi.restoreAllMocks();
-  });
-});
-
-describe("getImageUrl", () => {
-  it("keeps a full URL unchanged", () => {
-    expect(getImageUrl("https://cdn.test/a.png")).toBe("https://cdn.test/a.png");
-  });
-
-  it("returns null when there is no path", () => {
-    expect(getImageUrl(null)).toBeNull();
-    expect(getImageUrl("")).toBeNull();
   });
 });

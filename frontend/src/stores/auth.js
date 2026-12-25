@@ -56,7 +56,6 @@ export const useAuthStore = defineStore("auth", () => {
       user.value = response.data.user || response;
 
       authChecked.value = true;
-      console.log("Login successfull:", user.value);
       return response;
     } catch (err) {
       const errorMessage =
@@ -119,7 +118,6 @@ export const useAuthStore = defineStore("auth", () => {
       const response = await authService.getCurrentUser();
       user.value = response.data || response.user || response;
 
-      console.log("Session restored. Current user:", userName.value);
       return response;
     } catch (err) {
       // If 401, user not authenticated - this is expected

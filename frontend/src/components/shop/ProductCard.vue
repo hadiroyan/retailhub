@@ -16,7 +16,7 @@
             </RouterLink>
 
             <div class="mt-auto mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 pt-3">
-                <p class="rounded bg-tag px-2 py-0.5 font-bold wrap-anywhere sm:text-lg">{{ formatCurrency(product.price) }}</p>
+                <p class="rounded bg-tag px-2 py-0.5 font-bold wrap-anywhere max-[22rem]:px-1.5 max-[22rem]:text-[0.8rem] sm:text-lg">{{ formatCurrency(product.price) }}</p>
                 <p v-if="product.stockQuantity > 0 && product.stockQuantity <= 5" class="text-xs font-medium text-danger">
                     {{ t('stock.left', { count: product.stockQuantity }) }}
                 </p>

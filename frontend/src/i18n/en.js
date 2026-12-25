@@ -461,4 +461,18 @@ export default {
   "profile.samePassword": "The new password must be different from the current one.",
   "profile.change": "Change Password",
   "profile.changeFailed": "Failed to change password",
+
+  "home.title": "Shop straight from the store.",
+  "home.text": "One account to order from every store on RetailHub.",
+  "home.search": "Search",
+  "home.newest": "Newest products",
+  "home.all": "View all",
+  "home.owner": "Do you own a store?",
+  "home.ownerText": "Sell your products here and run the store from one dashboard.",
+  "home.stock": "Products and stock",
+  "home.stockText": "Stock goes down when an order is processed and up when a supplier delivery arrives.",
+  "home.orders": "Orders",
+  "home.ordersText": "See the pending orders, ship them with a tracking number, and mark them as delivered.",
+  "home.team": "Employees",
+  "home.teamText": "Give access by role: admin, manager or staff.",
 };

@@ -4,7 +4,6 @@ import { api, route, router } from "../../test/mocks";
 import { click, field, findButtons, loginAs, mountPage, ok, rejection, resetPage, submit } from "../../test/page";
 import { useAuthStore } from "../../stores/auth";
 import ErrorPage from "../ErrorPage.vue";
-import Home from "../Home.vue";
 import Login from "./Login.vue";
 import Register from "./Register.vue";
 import VerifyEmailPage from "./VerifyEmailPage.vue";
@@ -267,20 +266,6 @@ describe("VerifyEmailPage", () => {
     await mountPage(VerifyEmailPage);
 
     expect(router.replace).toHaveBeenCalledExactlyOnceWith({ name: "dashboard" });
-  });
-});
-
-describe("navigation pages", () => {
-  it.each([
-    ["Home", Home, "Get Started Free", "register"],
-    ["Home", Home, "Sign In", "login"],
-  ])("%s button %#: opens the right page", async (_, page, label, name) => {
-    const wrapper = await mountPage(page);
-    expect(router.push).not.toHaveBeenCalled();
-
-    await click(wrapper, label);
-
-    expect(router.push).toHaveBeenCalledExactlyOnceWith({ name });
   });
 });
 

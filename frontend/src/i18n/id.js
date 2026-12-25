@@ -461,4 +461,18 @@ export default {
   "profile.samePassword": "Kata sandi baru harus berbeda dari yang sekarang.",
   "profile.change": "Ganti kata sandi",
   "profile.changeFailed": "Gagal mengganti kata sandi.",
+
+  "home.title": "Belanja langsung dari tokonya.",
+  "home.text": "Satu akun untuk memesan dari semua toko di RetailHub.",
+  "home.search": "Cari",
+  "home.newest": "Produk terbaru",
+  "home.all": "Lihat semua",
+  "home.owner": "Punya toko?",
+  "home.ownerText": "Jual produkmu di sini dan urus tokonya dari satu dashboard.",
+  "home.stock": "Produk dan stok",
+  "home.stockText": "Stok berkurang saat pesanan diproses dan bertambah saat kiriman supplier diterima.",
+  "home.orders": "Pesanan",
+  "home.ordersText": "Lihat pesanan yang menunggu, kirim dengan nomor resi, dan tandai saat sudah diterima.",
+  "home.team": "Karyawan",
+  "home.teamText": "Beri akses sesuai perannya: admin, manajer, atau staf.",
 };
