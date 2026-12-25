@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setLocale } from "../i18n";
 import {
   debounce,
   formatCurrency,
   formatDate,
-  getImageUrl,
   isStrongPassword,
   isValidEmail,
   parseJwt,
@@ -21,8 +21,16 @@ describe("formatCurrency", () => {
 });
 
 describe("formatDate", () => {
+  afterEach(() => setLocale("id"));
+
   it("formats a date in Indonesian", () => {
     expect(formatDate("2026-08-17T10:00:00")).toBe("17 Agustus 2026");
+  });
+
+  it("formats a date in English when English is chosen", () => {
+    setLocale("en");
+
+    expect(formatDate("2026-08-17T10:00:00")).toBe("17 August 2026");
   });
 
   it("throws on an invalid date", () => {
@@ -98,16 +106,5 @@ describe("parseJwt", () => {
     expect(parseJwt("invalid")).toBeNull();
     expect(parseJwt(undefined)).toBeNull();
     vi.restoreAllMocks();
-  });
-});
-
-describe("getImageUrl", () => {
-  it("keeps a full URL unchanged", () => {
-    expect(getImageUrl("https://cdn.test/a.png")).toBe("https://cdn.test/a.png");
-  });
-
-  it("returns null when there is no path", () => {
-    expect(getImageUrl(null)).toBeNull();
-    expect(getImageUrl("")).toBeNull();
   });
 });

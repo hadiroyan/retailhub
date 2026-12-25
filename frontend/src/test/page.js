@@ -1,6 +1,6 @@
 import { afterEach, vi } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
-import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
+import { enableAutoUnmount, flushPromises, mount, RouterLinkStub } from "@vue/test-utils";
 import { useAuthStore } from "../stores/auth";
 import { api, route } from "./mocks";
 
@@ -11,7 +11,7 @@ const slotOnly = {
     return this.$slots.default?.();
   },
 };
-const layouts = { AuthLayout: slotOnly, CustomerLayout: slotOnly, DashboardLayout: slotOnly, DefaultLayout: slotOnly };
+const layouts = { AuthLayout: slotOnly, CustomerLayout: slotOnly, DashboardLayout: slotOnly };
 
 /** Call in beforeEach: clean mocks, a new Pinia, and the given role logged in (null = guest). */
 export function resetPage(role = null, params = {}) {
@@ -43,9 +43,10 @@ export const rejection = (message, status = 400) => ({ response: { status, data:
 
 export async function mountPage(page, { realLayout = false, ...options } = {}) {
   const wrapper = mount(page, {
+    attachTo: document.body, // a submit button only works in the document
     ...options,
     global: {
-      stubs: { teleport: true, ...(realLayout ? {} : layouts) },
+      stubs: { teleport: true, RouterLink: RouterLinkStub, ...(realLayout ? {} : layouts) },
     },
   });
   await flushPromises();

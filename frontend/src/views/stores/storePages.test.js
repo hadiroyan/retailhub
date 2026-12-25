@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { flushPromises } from "@vue/test-utils";
-import { api, router } from "../../test/mocks";
+import { flushPromises, RouterLinkStub } from "@vue/test-utils";
+import { setLocale } from "../../i18n";
+import { api, route, router } from "../../test/mocks";
 import {
   answerGet, click, field, findButtons, mountPage, ok, pageOf, rejection,
   resetPage, submit, textOf,
 } from "../../test/page";
+import { useOrderStore } from "../../stores/orderStore";
 import { useStoreStore } from "../../stores/storeStore";
+import { useSupplierStore } from "../../stores/supplierStore";
 import CategoryListPage from "./CategoryListPage.vue";
 import CreateStorePage from "./CreateStorePage.vue";
 import EditStorePage from "./EditStorePage.vue";
@@ -56,7 +59,10 @@ const start = (role = "OWNER", params = { storeId: "s1" }) => {
   answerGet(answers());
 };
 
-beforeEach(() => start());
+beforeEach(() => {
+  setLocale("en");
+  start();
+});
 
 describe.each([
   // name, page, list URL, visible text, a role without write access, write buttons
@@ -108,18 +114,18 @@ describe.each([
 });
 
 describe.each([
-  ["SupplierListPage", SupplierListPage, "Delete", `${S}/suppliers/x1`, "PT Maju"],
-  ["CategoryListPage", CategoryListPage, "Delete", `${S}/categories/c2`, "Sepatu"],
-  ["EmployeeListPage", EmployeeListPage, "Remove employee", `${S}/employees/u1`, "Rina"],
-  ["ProductListPage", ProductListPage, "Delete", `${S}/products/p1`, "Boots"],
-])("%s delete", (_, page, label, url, text) => {
+  ["SupplierListPage", SupplierListPage, "Delete", `${S}/suppliers/x1`, "PT Maju", "Delete"],
+  ["CategoryListPage", CategoryListPage, "Delete", `${S}/categories/c2`, "Sepatu", "Delete"],
+  ["EmployeeListPage", EmployeeListPage, "Remove employee", `${S}/employees/u1`, "Rina", "Remove"],
+  ["ProductListPage", ProductListPage, "Delete", `${S}/products/p1`, "Boots", "Delete"],
+])("%s delete", (_, page, label, url, text, confirm) => {
   it("deletes only after confirmation", async () => {
     api.delete.mockResolvedValue(ok(null));
     const wrapper = await mountPage(page);
 
     await click(wrapper, label);
     expect(api.delete).not.toHaveBeenCalled();
-    await click(wrapper, "Delete");
+    await click(wrapper, confirm);
 
     expect(api.delete).toHaveBeenCalledExactlyOnceWith(url);
   });
@@ -139,7 +145,7 @@ describe.each([
     const wrapper = await mountPage(page);
 
     await click(wrapper, label);
-    await click(wrapper, "Delete");
+    await click(wrapper, confirm);
 
     expect(wrapper.text()).toContain("Still in use");
     expect(wrapper.text()).toContain(text);
@@ -152,9 +158,9 @@ describe.each([
 });
 
 it.each([
-  ["SupplierListPage", SupplierListPage, "Delete", urls.suppliers],
-  ["EmployeeListPage", EmployeeListPage, "Remove employee", urls.employees],
-])("%s shows the page before it when the last item of a page is deleted", async (_, page, label, url) => {
+  ["SupplierListPage", SupplierListPage, "Delete", urls.suppliers, "Delete"],
+  ["EmployeeListPage", EmployeeListPage, "Remove employee", urls.employees, "Remove"],
+])("%s shows the page before it when the last item of a page is deleted", async (_, page, label, url, confirm) => {
   const [item] = answers()[url].content;
   answerGet(answers({ [url]: pageOf([item], 11) }));
   api.delete.mockResolvedValue(ok(null));
@@ -164,7 +170,7 @@ it.each([
   expect(api.get.mock.lastCall[1].params.page).toBe(1);
 
   await click(wrapper, label);
-  await click(wrapper, "Delete");
+  await click(wrapper, confirm);
 
   expect(api.get.mock.lastCall).toEqual([url, { params: { page: 0, size: 10 } }]);
 });
@@ -272,6 +278,19 @@ describe("CategoryListPage form", () => {
 
     expect(wrapper.text()).toContain("Category already exists");
     expect(field(wrapper, name).exists()).toBe(true);
+  });
+});
+
+describe("CategoryListPage delete text", () => {
+  it("says what happens to the subcategories, only when there are any", async () => {
+    const wrapper = await mountPage(CategoryListPage);
+
+    await findButtons(wrapper, "Delete")[0].trigger("click");
+    expect(wrapper.text()).toContain("Its subcategories become main categories.");
+    await click(wrapper, "Cancel");
+
+    await findButtons(wrapper, "Delete")[1].trigger("click");
+    expect(wrapper.text()).not.toContain("Its subcategories become main categories.");
   });
 });
 
@@ -470,6 +489,7 @@ describe("ProductListPage form and images", () => {
     await click(wrapper, "Manage Images");
 
     expect(findButtons(wrapper, "Upload")[0].element.disabled).toBe(true);
+    expect(wrapper.find("#product-image-hint").text()).toContain("1:1");
   });
 
   it("keeps the image when the server refuses to delete it", async () => {
@@ -633,6 +653,46 @@ describe("PurchaseOrderListPage form and status", () => {
   });
 });
 
+describe.each([
+  ["StoreOrderListPage", StoreOrderListPage, urls.orders, "No orders yet"],
+  ["PurchaseOrderListPage", PurchaseOrderListPage, urls.purchaseOrders, "No purchase orders yet"],
+])("%s without results", (_, page, url, empty) => {
+  beforeEach(() => answerGet(answers({ [url]: pageOf([]) })));
+
+  it("says that there is no data when no filter is active", async () => {
+    const wrapper = await mountPage(page);
+
+    expect(wrapper.text()).toContain(empty);
+    expect(findButtons(wrapper, "Clear filters")).toHaveLength(0);
+  });
+
+  it("says that nothing matches the filter and clears it", async () => {
+    const wrapper = await mountPage(page);
+
+    await wrapper.find("select").setValue("CANCELLED");
+    await flushPromises();
+    expect(wrapper.text()).toContain("No matches");
+    expect(wrapper.text()).not.toContain(empty);
+    await click(wrapper, "Clear filters");
+
+    expect(wrapper.find("select").element.value).toBe("");
+    expect(api.get.mock.lastCall).toEqual([url, { params: { status: undefined, page: 0, size: 10 } }]);
+  });
+});
+
+it("ProductListPage clears the search and the category together", async () => {
+  answerGet(answers({ [urls.products]: pageOf([]) }));
+  const wrapper = await mountPage(ProductListPage);
+
+  await wrapper.find("select").setValue("c1");
+  await flushPromises();
+  expect(api.get.mock.lastCall[1].params.categoryId).toBe("c1");
+  await click(wrapper, "Clear filters");
+
+  expect(api.get.mock.lastCall[1].params).toMatchObject({ name: undefined, categoryId: undefined, page: 0 });
+  expect(wrapper.text()).toContain("No products yet");
+});
+
 describe("CreateStorePage", () => {
   const name = "e.g. Shoes Store Jakarta";
 
@@ -696,11 +756,23 @@ describe("EditStorePage", () => {
     expect(api.get).toHaveBeenCalledWith("/api/v1/stores", { params: { page: 0, size: 100 } });
   });
 
+  it("can try again when the stores could not be loaded", async () => {
+    api.get.mockRejectedValue(rejection("Server error", 500));
+    const wrapper = await mountPage(EditStorePage);
+    expect(wrapper.text()).toContain("Server error");
+    expect(wrapper.text()).not.toContain("Store not found");
+
+    answerGet({ "/api/v1/stores": pageOf([store]) });
+    await click(wrapper, "Try again");
+
+    expect(field(wrapper, "e.g. Shoes Store Jakarta").element.value).toBe("Toko A");
+  });
+
   it("shows no form for a store the owner does not have", async () => {
     answerGet({ "/api/v1/stores": pageOf([{ ...store, id: "other" }]) });
     const wrapper = await mountPage(EditStorePage);
 
-    expect(wrapper.text()).toContain("Store not found.");
+    expect(wrapper.text()).toContain("Store not found");
     expect(wrapper.find("form").exists()).toBe(false);
   });
 });
@@ -723,6 +795,25 @@ describe("StoreSettingPage", () => {
 
   it("shows the error in place of the form when the store cannot be loaded", async () => {
     api.get.mockRejectedValue(rejection("Store not found", 404));
+    const wrapper = await mountPage(StoreSettingPage);
+
+    expect(wrapper.text()).toContain("Store not found");
+    expect(wrapper.find("form").exists()).toBe(false);
+  });
+
+  it("says that the change is saved until something is typed", async () => {
+    api.put.mockResolvedValue(ok(store));
+    const wrapper = await mountPage(StoreSettingPage);
+
+    await submit(wrapper);
+    expect(wrapper.text()).toContain("Changes saved.");
+    await field(wrapper, "e.g. Shoes Store Jakarta").setValue("Toko B");
+
+    expect(wrapper.text()).not.toContain("Changes saved.");
+  });
+
+  it("never shows another store that was open before", async () => {
+    useStoreStore().setActiveStore({ ...store, id: "other", name: "Toko Lain" });
     const wrapper = await mountPage(StoreSettingPage);
 
     expect(wrapper.text()).toContain("Store not found");
@@ -774,7 +865,7 @@ describe("StoreSettingPage", () => {
     answerGet({ "/api/v1/stores/toko-a": { ...store, status: "SUSPEND" } });
     const text = (await mountPage(StoreSettingPage)).text();
 
-    expect(text).toContain("SUSPEND");
+    expect(text).toContain("Suspended");
     expect(text).not.toMatch(/Reopen Store|Close Store|Delete Store/);
   });
 
@@ -784,31 +875,292 @@ describe("StoreSettingPage", () => {
     const wrapper = await mountPage(StoreSettingPage);
 
     expect(wrapper.findAll("button")).toHaveLength(0);
-    expect(wrapper.text()).toContain("Store not found.");
+    expect(wrapper.text()).toContain("Store not found");
   });
 });
 
 describe("StoreDashboardPage", () => {
-  it("shows the totals of the active store", async () => {
+  const lowStock = `${urls.products}/low-stock-count`;
+  /** Answers per url and order status. An Error fails. */
+  const open = (changes = {}) => {
+    const all = answers({ "/api/v1/stores/toko-a": store, [urls.products]: pageOf([], 41), [lowStock]: 44,
+      [urls.categories]: pageOf([], 42), [urls.employees]: pageOf([], 43),
+      PENDING: pageOf([order], 7), PROCESSING: pageOf([], 8), SHIPPED: pageOf([], 9), ...changes });
+    api.get.mockImplementation(async (url, config) => {
+      const answer = all[url === urls.orders ? config.params.status : url];
+      if (!answer && answer !== 0) throw new Error(`Unexpected GET ${url}`);
+      if (answer.response) throw answer;
+      return ok(answer);
+    });
     useStoreStore().setActiveStore(store);
-    answerGet(answers({
-      "/api/v1/stores/toko-a": store,
-      [urls.products]: pageOf([product], 41),
-      [`${urls.products}/low-stock-count`]: 44,
-      [urls.categories]: pageOf([], 42),
-      [urls.employees]: pageOf([], 43),
-    }));
-    const text = textOf(await mountPage(StoreDashboardPage));
+    return mountPage(StoreDashboardPage);
+  };
 
-    expect(text).toMatch(/Total Products ?41/);
-    expect(text).toMatch(/Total Categories ?42/);
-    expect(text).toMatch(/Total Employees ?43/);
-    expect(text).toMatch(/Low Stock ?44/);
+  it("shows the orders that need work, the low stock and what is in the store", async () => {
+    const wrapper = await open();
+    const text = textOf(wrapper);
+
+    for (const shown of [/7 ?Pending/, /8 ?Processing/, /9 ?Shipped/, /44 ?Low stock/, /Products ?41/, /Categories ?42/, /Employees ?43/]) {
+      expect(text).toMatch(shown);
+    }
+    expect(text).toContain("ORD-1");
+    expect(wrapper.findAllComponents(RouterLinkStub).map((link) => link.props("to"))).toContainEqual(
+      { name: "store-orders", params: { storeId: "s1" }, query: { status: "PENDING" } });
   });
 
-  it("loads nothing without an active store", async () => {
-    await mountPage(StoreDashboardPage);
+  it("does not warn about a low stock of zero, and shows an unknown number as unknown", async () => {
+    const wrapper = await open({ [lowStock]: 0, SHIPPED: rejection("down", 500) });
 
-    expect(api.get).not.toHaveBeenCalled();
+    expect(textOf(wrapper)).toMatch(/0 ?Low stock/);
+    expect(textOf(wrapper)).toMatch(/- ?Shipped/);
+    expect(wrapper.find(".text-danger").exists()).toBe(false);
+  });
+
+  it.each([404, 403])("says that the store is not found on a %s, without zeros", async (status) => {
+    const wrapper = await open({ PENDING: rejection("Store not found", status) });
+
+    expect(wrapper.text()).toContain("Store not found");
+    expect(wrapper.text()).not.toContain("Low stock");
+  });
+
+  it("can try again after a server failure", async () => {
+    const wrapper = await open({ PENDING: rejection("down", 500) });
+    expect(wrapper.text()).toContain("down");
+
+    answerGet(answers({ "/api/v1/stores/toko-a": store, [lowStock]: 1 }));
+    await click(wrapper, "Try again");
+
+    expect(textOf(wrapper)).toMatch(/1 ?Low stock/);
+  });
+
+  it("does not ask for the employees and categories as STAFF, who cannot open them", async () => {
+    start("STAFF");
+    const wrapper = await open();
+
+    expect(api.get.mock.calls.map(([url]) => url)).not.toContain(urls.employees);
+    expect(wrapper.text()).not.toContain("Categories");
+  });
+
+  it("tells the owner that a closed store is hidden", async () => {
+    const wrapper = await open({ "/api/v1/stores/toko-a": { ...store, status: "CLOSED" } });
+
+    expect(wrapper.text()).toContain("Customers cannot see this store.");
+    expect(wrapper.text()).not.toContain("View store page");
+  });
+});
+
+describe("StoreOrderListPage address", () => {
+  it.each([["SHIPPED", "SHIPPED"], ["WRONG", undefined]])("opens ?status=%s", async (status, sent) => {
+    route.query = { status };
+    await mountPage(StoreOrderListPage);
+
+    expect(api.get.mock.lastCall[1].params.status).toBe(sent);
+  });
+});
+
+describe("ProductListPage list", () => {
+  const second = async () => {
+    answerGet(answers({ [urls.products]: pageOf([product], 11) }));
+    const wrapper = await mountPage(ProductListPage);
+    await click(wrapper, "Next page");
+    return wrapper;
+  };
+
+  it("marks a product below its stock limit, and no other", async () => {
+    answerGet(answers({ [urls.products]: pageOf([product, { ...product, id: "p2", stockQuantity: 1 }]) }));
+    const rows = (await mountPage(ProductListPage)).findAll("tbody tr");
+
+    expect(rows[0].text()).not.toContain("Low stock");
+    expect(rows[1].text()).toContain("Low stock");
+  });
+
+  it("can filter on a subcategory", async () => {
+    const wrapper = await mountPage(ProductListPage);
+
+    await wrapper.find("select").setValue("c2");
+
+    expect(api.get.mock.lastCall[1].params.categoryId).toBe("c2");
+  });
+
+  it("stays on the page after an edit, and goes back when its last product is deleted", async () => {
+    api.put.mockResolvedValue(ok(product));
+    api.delete.mockResolvedValue(ok(null));
+    const wrapper = await second();
+
+    await click(wrapper, "Edit");
+    await click(wrapper, "Save Changes");
+    expect(api.get.mock.lastCall[1].params.page).toBe(1);
+
+    await click(wrapper, "Delete");
+    await click(wrapper, "Delete");
+    expect(api.get.mock.lastCall[1].params.page).toBe(0);
+  });
+
+  it("ignores a slow answer to an older search", async () => {
+    const stores = useStoreStore();
+    let answerOld;
+    api.get.mockReturnValueOnce(new Promise((resolve) => { answerOld = resolve; }));
+    const old = stores.fetchInternalProducts("s1", { name: "b" });
+    await stores.fetchInternalProducts("s1", { name: "boots" });
+
+    answerOld(ok(pageOf([])));
+    await old;
+
+    expect(stores.products).toEqual([product]);
+    expect(stores.loading).toBe(false);
+  });
+});
+
+describe("StoreOrderListPage details", () => {
+  it("lets STAFF read an order, without changing it", async () => {
+    start("STAFF");
+    const wrapper = await mountPage(StoreOrderListPage);
+
+    await click(wrapper, "View detail");
+
+    expect(wrapper.find("dialog").text()).toContain("ORD-1");
+    expect(findButtons(wrapper, "Update status")).toHaveLength(0);
+  });
+
+  it("says what a status does to the stock", async () => {
+    answerGet(answers({ [urls.orders]: pageOf([{ ...order, status: "PROCESSING" }]) }));
+    const wrapper = await mountPage(StoreOrderListPage);
+    await click(wrapper, "Update status");
+    expect(wrapper.find("dialog").text()).not.toContain("is returned");
+
+    await wrapper.find("dialog select").setValue("CANCELLED");
+
+    expect(wrapper.find("dialog").text()).toContain("The stock of its products is returned.");
+  });
+
+  it("sends no empty tracking number", async () => {
+    answerGet(answers({ [urls.orders]: pageOf([{ ...order, status: "PROCESSING" }]) }));
+    api.patch.mockResolvedValue(ok({ ...order, status: "SHIPPED" }));
+    const wrapper = await mountPage(StoreOrderListPage);
+
+    await click(wrapper, "Update status");
+    await field(wrapper, "e.g. JNE-12345").setValue("  ");
+    await click(wrapper, "Update");
+
+    expect(api.patch.mock.lastCall[1]).toEqual({ status: "SHIPPED", trackingNumber: undefined });
+  });
+});
+
+describe.each([
+  ["StoreOrderListPage", StoreOrderListPage, urls.orders, order, "fetchStoreOrders", "storeOrders"],
+  ["PurchaseOrderListPage", PurchaseOrderListPage, urls.purchaseOrders, purchaseOrder, "fetchPurchaseOrders", "purchaseOrders"],
+])("%s after a status change", (_, page, url, item, fetchName, listName) => {
+  const changeOnSecondPage = async (filter) => {
+    answerGet(answers({ [url]: pageOf([item], 11) }));
+    api.patch.mockResolvedValue(ok(item));
+    const wrapper = await mountPage(page);
+    if (filter) await wrapper.find("select").setValue("PENDING");
+    await flushPromises();
+    await click(wrapper, "Next page");
+    await click(wrapper, "Update status");
+    await click(wrapper, "Update");
+    return api.get.mock.lastCall[1].params.page;
+  };
+
+  it("stays on the page", async () => {
+    expect(await changeOnSecondPage(false)).toBe(1);
+  });
+
+  it("goes back a page when the filter leaves this page empty", async () => {
+    expect(await changeOnSecondPage(true)).toBe(0);
+  });
+
+  it("ignores a slow answer to an older filter", async () => {
+    const store = page === StoreOrderListPage ? useOrderStore() : useSupplierStore();
+    let answerOld;
+    api.get.mockReturnValueOnce(new Promise((resolve) => { answerOld = resolve; }));
+    const old = store[fetchName]("s1", { status: "PENDING" });
+    await store[fetchName]("s1", {});
+
+    answerOld(ok(pageOf([])));
+    await old;
+
+    expect(store[listName]).toEqual([item]);
+    expect(store.loading).toBe(false);
+  });
+});
+
+describe("PurchaseOrderListPage without suppliers", () => {
+  const openForm = async (role) => {
+    start(role);
+    answerGet(answers({ [urls.suppliers]: pageOf([]) }));
+    const wrapper = await mountPage(PurchaseOrderListPage);
+    await click(wrapper, "Create PO");
+    return wrapper;
+  };
+
+  it("sends the owner to the supplier page instead of an empty form", async () => {
+    const wrapper = await openForm("OWNER");
+
+    expect(wrapper.find("dialog").text()).toContain("This store has no suppliers yet.");
+    expect(findButtons(wrapper, "Create Purchase Order")).toHaveLength(0);
+    expect(wrapper.find("dialog").findComponent(RouterLinkStub).props("to")).toEqual(
+      { name: "store-supplier", params: { storeId: "s1" } });
+  });
+
+  it("tells a manager, who cannot add one, whom to ask", async () => {
+    const wrapper = await openForm("MANAGER");
+
+    expect(wrapper.find("dialog").text()).toContain("Ask the store owner or an admin");
+    expect(wrapper.find("dialog").findComponent(RouterLinkStub).exists()).toBe(false);
+  });
+
+  it.each([["-1", "100"], ["1.5", "100"], ["1", "-100"]])("does not send quantity %s at price %s", async (quantity, price) => {
+    const wrapper = await mountPage(PurchaseOrderListPage);
+    await click(wrapper, "Create PO");
+    const [, supplierSelect, productSelect] = wrapper.findAll("select");
+    await supplierSelect.setValue("x1");
+    await productSelect.setValue("p1");
+    await field(wrapper, "Qty").setValue(quantity);
+    await field(wrapper, "Price").setValue(price);
+
+    await click(wrapper, "Create Purchase Order");
+
+    expect(wrapper.text()).toContain("Please fill in all item fields");
+    expect(api.post).not.toHaveBeenCalled();
+  });
+});
+
+describe("EmployeeListPage add form", () => {
+  const fill = async (wrapper, password) => {
+    await click(wrapper, "Add Employee");
+    await field(wrapper, "John Doe").setValue("Dodi");
+    await field(wrapper, "employee@example.com").setValue("dodi@mail.com");
+    await field(wrapper, "Min 8 characters").setValue(password);
+    await wrapper.find("select").setValue("STAFF");
+  };
+
+  it("explains the chosen role and forgets the password when it is cancelled", async () => {
+    const wrapper = await mountPage(EmployeeListPage);
+    await fill(wrapper, "password123");
+    expect(wrapper.text()).toContain("manages product photos");
+
+    await click(wrapper, "Cancel");
+    await click(wrapper, "Add Employee");
+
+    expect(field(wrapper, "Min 8 characters").element.value).toBe("");
+  });
+
+  it("does not send a short password", async () => {
+    const wrapper = await mountPage(EmployeeListPage);
+    await fill(wrapper, "short");
+    await click(wrapper, "Add Employee");
+
+    expect(api.post).not.toHaveBeenCalled();
+    expect(wrapper.find('[role="alert"]').exists()).toBe(true);
+  });
+
+  it("does not tell the owner to log in when the email is taken", async () => {
+    api.post.mockRejectedValue(rejection("Email 'dodi@mail.com' is already registered", 409));
+    const wrapper = await mountPage(EmployeeListPage);
+    await fill(wrapper, "password123");
+    await click(wrapper, "Add Employee");
+
+    expect(wrapper.text()).toContain("already used by another account");
   });
 });

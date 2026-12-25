@@ -310,18 +310,22 @@ export const useStoreStore = defineStore("store", () => {
     }
   }
 
+  let lastProductsRequest = 0;
   async function fetchInternalProducts(storeId, params = {}) {
+    const request = ++lastProductsRequest;
     loading.value = true;
     error.value = null;
     try {
       const response = await storeService.getInternalProducts(storeId, params);
+      // A slow answer to an older search must not replace the newer one
+      if (request !== lastProductsRequest) return;
       products.value = response.data.content;
       totalProducts.value = response.data.totalElements;
     } catch (err) {
+      if (request !== lastProductsRequest) return;
       error.value = err.response?.data?.message || "Failed to load products";
-    } finally {
-      loading.value = false;
     }
+    loading.value = false;
   }
 
   async function fetchLowStockCount(storeId) {

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises } from "@vue/test-utils";
-import { api, router } from "../../test/mocks";
+import { setLocale } from "../../i18n";
+import { api, route, router } from "../../test/mocks";
 import {
   answerGet, click, field, findButtons, loginAs, mountPage, ok, pageOf, rejection,
   resetPage, textOf,
@@ -23,6 +24,7 @@ const hat = { id: "p2", sku: "HAT", name: "Topi", price: 5000, store: storeB };
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  setLocale("en");
   resetPage("CUSTOMER");
 });
 afterEach(() => vi.useRealTimers());
@@ -51,18 +53,48 @@ describe("CartPage", () => {
     cart.addItem(hat, storeB);
     const wrapper = await mountPage(CartPage);
 
-    await click(wrapper, "Remove");
+    await wrapper.find('[aria-label="Remove Topi"]').trigger("click");
 
     expect(cart.items.map((i) => i.name)).toEqual(["Sepatu"]);
   });
 
+  it("asks before it removes the products of a store or the whole cart", async () => {
+    const cart = useCartStore();
+    cart.addItem(shoes, storeA);
+    cart.addItem(hat, storeB);
+    const wrapper = await mountPage(CartPage);
+
+    await click(wrapper, "Clear Cart");
+    await click(wrapper, "Cancel");
+    expect(cart.items).toHaveLength(2);
+
+    await click(wrapper, "Remove all");
+    await click(wrapper, "Delete");
+    expect(cart.items.map((i) => i.name)).toEqual(["Sepatu"]);
+  });
+
+  it("shows the price and stock of now, and stops a checkout that would fail", async () => {
+    const cart = useCartStore();
+    cart.addItem(shoes, storeA);
+    cart.updateQuantity("p1", "s1", 3);
+    answerGet({ "/api/v1/stores/s1/products/SHOE": { ...shoes, price: 12000, stockQuantity: 2 } });
+    const wrapper = await mountPage(CartPage);
+
+    expect(wrapper.text()).toContain("Only 2 left");
+    expect(textOf(wrapper)).toContain("Rp 36.000");
+    expect(findButtons(wrapper, "Proceed to Checkout")[0].element.disabled).toBe(true);
+
+    await click(wrapper, "Remove one");
+    expect(findButtons(wrapper, "Proceed to Checkout")[0].element.disabled).toBe(false);
+    expect(textOf(wrapper)).toMatch(/it was Rp\s10\.000/);
+  });
+
   it("sends a guest to login, not to checkout", async () => {
     loginAs(null);
-    useCartStore().addItem(shoes, storeA);
     const wrapper = await mountPage(CartPage);
     expect(findButtons(wrapper, "Proceed to Checkout")).toHaveLength(0);
 
-    await click(wrapper, "Login to Checkout");
+    await click(wrapper, "Log in");
 
     expect(router.push).toHaveBeenCalledExactlyOnceWith({ name: "login" });
   });
@@ -87,9 +119,9 @@ describe("CheckoutPage", () => {
     const wrapper = await mountPage(CheckoutPage);
 
     await click(wrapper, "Place Order");
-    expect(wrapper.text()).toContain("Orders placed successfully!");
+    expect(wrapper.text()).toContain("Your order has been placed");
     expect(wrapper.text()).not.toContain("Your cart is empty");
-    vi.advanceTimersByTime(2000);
+    await click(wrapper, "View orders");
 
     const recipient = {
       recipientName: "Budi", phone: "0812", shippingAddress: "Jakarta", notes: undefined,
@@ -100,7 +132,29 @@ describe("CheckoutPage", () => {
       ["/api/v1/orders", { ...recipient, storeId: "s2", items: [{ productId: "p2", quantity: 1 }] }],
     ]);
     expect(useCartStore().isEmpty).toBe(true);
-    expect(router.push).toHaveBeenCalledWith({ name: "order-history" });
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith({ name: "order-history" });
+  });
+
+  it("does not order at a price the customer has not seen", async () => {
+    const wrapper = await mountPage(CheckoutPage);
+    answerGet({ "/api/v1/stores/s1/products/SHOE": { ...shoes, price: 90000 } });
+    api.post.mockResolvedValue(ok({ id: "o1" }));
+
+    await click(wrapper, "Place Order");
+    expect(api.post).not.toHaveBeenCalled();
+    expect(wrapper.text()).toContain("The price or stock has just changed");
+    expect(textOf(wrapper)).toMatch(/Rp\s90\.000/);
+
+    await click(wrapper, "Place Order");
+    expect(api.post).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not order a product that is no longer sold", async () => {
+    api.get.mockRejectedValue(rejection("Product not found", 404));
+    const wrapper = await mountPage(CheckoutPage);
+
+    expect(wrapper.text()).toContain("no longer sold");
+    expect(findButtons(wrapper, "Place Order")[0].element.disabled).toBe(true);
   });
 
   it("keeps the cart and shows the message when the order is rejected", async () => {
@@ -108,12 +162,10 @@ describe("CheckoutPage", () => {
     const wrapper = await mountPage(CheckoutPage);
 
     await click(wrapper, "Place Order");
-    vi.advanceTimersByTime(2000);
 
     expect(wrapper.text()).toContain("Insufficient stock");
-    expect(wrapper.text()).not.toContain("Orders placed successfully!");
+    expect(wrapper.text()).not.toContain("Your order has been placed");
     expect(useCartStore().totalItems).toBe(1);
-    expect(router.push).not.toHaveBeenCalled();
   });
 
   it("does not repeat a placed order when another store fails and the customer retries", async () => {
@@ -129,11 +181,10 @@ describe("CheckoutPage", () => {
 
     api.post.mockResolvedValue(ok({ id: "o2" }));
     await click(wrapper, "Place Order");
-    vi.advanceTimersByTime(2000);
 
     expect(api.post.mock.calls.map(([, order]) => order.storeId)).toEqual(["s1", "s2", "s2"]);
     expect(useCartStore().isEmpty).toBe(true);
-    expect(router.push).toHaveBeenCalledWith({ name: "order-history" });
+    expect(wrapper.text()).toContain("Your order has been placed");
   });
 
   it("does not send an order without a phone number", async () => {
@@ -142,7 +193,8 @@ describe("CheckoutPage", () => {
     await field(wrapper, "e.g. 08123456789").setValue(" ");
     await click(wrapper, "Place Order");
 
-    expect(wrapper.text()).toContain("Phone is required");
+    expect(wrapper.text()).toContain("Enter a phone number.");
+    expect(document.activeElement).toBe(field(wrapper, "e.g. 08123456789").element);
     expect(api.post).not.toHaveBeenCalled();
   });
 
@@ -208,8 +260,11 @@ describe("ExplorePage", () => {
     answerGet({ [url]: pageOf([shoes]) });
     const wrapper = await mountPage(ExplorePage);
 
-    expect(findButtons(wrapper, "Login")[0].element.disabled).toBe(true);
     expect(findButtons(wrapper, "Add")).toHaveLength(0);
+    await click(wrapper, "Log in to buy");
+
+    expect(router.push).toHaveBeenCalledExactlyOnceWith({ name: "login" });
+    expect(useCartStore().items).toEqual([]);
   });
 });
 
@@ -272,14 +327,48 @@ describe("ProductDetailPage", () => {
     expect(addButton(wrapper)).toBeUndefined();
   });
 
-  it("shows no product when it is not found", async () => {
-    answerGet({ [storeUrl]: storeA });
+  it("says that a product does not exist, without a retry", async () => {
+    api.get.mockResolvedValueOnce(ok(storeA)).mockRejectedValueOnce(rejection("Product not found", 404));
     const wrapper = await mountPage(ProductDetailPage);
 
-    expect(wrapper.text()).not.toContain("Sepatu");
-    await click(wrapper, "Go back");
+    expect(wrapper.text()).toContain("Product not found");
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+  });
 
+  it("does not say so when the server fails, and tries again", async () => {
+    api.get.mockRejectedValueOnce(rejection("Server error", 500));
+    const wrapper = await mountPage(ProductDetailPage);
+    expect(wrapper.text()).not.toContain("Product not found");
+
+    answerGet({ [storeUrl]: storeA, [productUrl]: shoes });
+    await click(wrapper, "Try again");
+
+    expect(wrapper.text()).toContain("Sepatu");
+  });
+
+  it("goes back in the app, or to Explore when the page was opened from a link", async () => {
+    answerGet({ [storeUrl]: storeA, [productUrl]: shoes });
+    const wrapper = await mountPage(ProductDetailPage);
+
+    await click(wrapper, "Go back");
+    expect(router.back).not.toHaveBeenCalled();
+    expect(router.push).toHaveBeenCalledExactlyOnceWith({ name: "explore" });
+
+    window.history.replaceState({ back: "/explore?q=sepatu" }, "");
+    await click(wrapper, "Go back");
+    window.history.replaceState(null, "");
     expect(router.back).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the photo that is chosen", async () => {
+    const imageUrls = ["https://cdn.test/a.png", "https://cdn.test/b.png"];
+    answerGet({ [storeUrl]: storeA, [productUrl]: { ...shoes, imageUrls } });
+    const wrapper = await mountPage(ProductDetailPage);
+    expect(wrapper.find("img").attributes("src")).toBe(imageUrls[0]);
+
+    await wrapper.find('[aria-label="Image 2"]').trigger("click");
+
+    expect(wrapper.find("img").attributes("src")).toBe(imageUrls[1]);
   });
 });
 
@@ -296,10 +385,10 @@ describe("OrderHistoryPage", () => {
     expect(wrapper.text()).toContain("ORD-1");
 
     await click(wrapper, "Cancel");
-    await click(wrapper, "Delete");
+    await click(wrapper, "Cancel order");
 
     expect(api.delete).toHaveBeenCalledExactlyOnceWith("/api/v1/orders/1");
-    expect(wrapper.text()).toContain("CANCELLED");
+    expect(wrapper.text()).toContain("Cancelled");
   });
 
   it("does not offer cancel for a shipped or delivered order", async () => {
@@ -314,10 +403,62 @@ describe("OrderHistoryPage", () => {
     const wrapper = await mountPage(OrderHistoryPage);
 
     await click(wrapper, "Cancel");
-    await click(wrapper, "Delete");
+    await click(wrapper, "Cancel order");
 
     expect(wrapper.text()).toContain("Order cannot be cancelled");
     expect(wrapper.text()).toContain("ORD-1");
-    expect(wrapper.text()).not.toContain("CANCELLED");
+    expect(wrapper.text()).not.toContain("Cancelled");
+  });
+
+  it("keeps the order when the customer changes their mind", async () => {
+    answerGet({ [url]: pageOf([order("1", "PENDING")]) });
+    const wrapper = await mountPage(OrderHistoryPage);
+
+    await click(wrapper, "Cancel");
+    await click(wrapper, "Keep order");
+
+    expect(api.delete).not.toHaveBeenCalled();
+    expect(wrapper.find("dialog").exists()).toBe(false);
+  });
+
+  it("shows the store and the tracking number in the detail, without a submit button", async () => {
+    answerGet({ [url]: pageOf([{ ...order("1", "SHIPPED"), trackingNumber: "JNE-1", shippingAddress: "Bandung" }]) });
+    const wrapper = await mountPage(OrderHistoryPage);
+
+    await click(wrapper, "Detail");
+
+    const dialog = wrapper.find("dialog");
+    for (const text of ["ORD-1", "Toko A", "JNE-1", "Bandung", "Shipped"]) expect(dialog.text()).toContain(text);
+    expect(dialog.findAll("button").map(textOf)).toEqual(["Close"]);
+  });
+});
+
+describe("empty product lists", () => {
+  const products = "/api/v1/products";
+
+  it("ExplorePage tells no result apart from no products and clears the search", async () => {
+    answerGet({ [products]: pageOf([]) });
+    const wrapper = await mountPage(ExplorePage);
+    expect(wrapper.text()).toContain("No products yet");
+
+    await search(wrapper, "xyz");
+    expect(wrapper.text()).toContain("No matches");
+    await click(wrapper, "Clear filters");
+
+    expect(api.get.mock.lastCall[1].params).toMatchObject({ page: 0, name: undefined });
+    expect(wrapper.text()).toContain("No products yet");
+  });
+
+  it("StoreDetailPage does not say a store is empty when its products failed to load", async () => {
+    route.params = { slug: "toko-a" };
+    api.get.mockResolvedValueOnce(ok(storeA)).mockRejectedValueOnce(rejection("Server error", 500));
+    const wrapper = await mountPage(StoreDetailPage);
+
+    expect(wrapper.find('[role="alert"]').text()).toContain("Server error");
+    expect(wrapper.text()).not.toContain("No products yet");
+
+    api.get.mockResolvedValueOnce(ok(pageOf([shoes])));
+    await click(wrapper, "Try again");
+    expect(wrapper.text()).toContain("Sepatu");
   });
 });

@@ -1,0 +1,56 @@
+# ${DOMAIN} is filled in when the container starts
+server {
+    listen 80;
+    server_name ${DOMAIN};
+
+    # Let's Encrypt checks the domain here when it renews the certificate
+    location /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+    }
+
+    location / {
+        return 301 https://${DOMAIN}$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name ${DOMAIN};
+    server_tokens off;
+
+    ssl_certificate /etc/letsencrypt/live/${DOMAIN}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/${DOMAIN}/privkey.pem;
+
+    add_header X-Content-Type-Options nosniff always;
+    add_header X-Frame-Options DENY always;
+
+    # Product images can be 5 MB; the backend checks the exact limit
+    client_max_body_size 10m;
+
+    gzip on;
+    gzip_types text/css application/javascript application/json image/svg+xml;
+
+    root /usr/share/nginx/html;
+
+    location /api/ {
+        # A variable makes Nginx look up the address again after the backend container is replaced
+        resolver 127.0.0.11 valid=10s;
+        set $backend backend:8080;
+        proxy_pass http://$backend;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # File names contain a hash, so a new build gets new names
+    location /assets/ {
+        expires 1y;
+    }
+
+    location / {
+        expires -1;
+        try_files $uri $uri/ /index.html;
+    }
+}

@@ -34,8 +34,10 @@ export const useAuthStore = defineStore("auth", () => {
         authChecked.value = true;
         return true;
       })
-      .catch(() => {
-        authChecked.value = true;
+      .catch((err) => {
+        // Server down or broken: not known if there is a session, so ask again on the next page
+        const status = err.response?.status;
+        authChecked.value = !!status && status < 500;
         return false;
       })
       .finally(() => {
@@ -54,7 +56,6 @@ export const useAuthStore = defineStore("auth", () => {
       user.value = response.data.user || response;
 
       authChecked.value = true;
-      console.log("Login successfull:", user.value);
       return response;
     } catch (err) {
       const errorMessage =
@@ -117,7 +118,6 @@ export const useAuthStore = defineStore("auth", () => {
       const response = await authService.getCurrentUser();
       user.value = response.data || response.user || response;
 
-      console.log("Session restored. Current user:", userName.value);
       return response;
     } catch (err) {
       // If 401, user not authenticated - this is expected
@@ -205,7 +205,7 @@ export const useAuthStore = defineStore("auth", () => {
       console.error("Logout error (cleared local state anyway):", err);
     } finally {
       resetAuth();
-      // A full page load, not router.push: it also clears the cart and store data of this account
+      // A full page load, not router.push: it also clears the store data of this account from memory
       window.location.assign(ROUTE_PATHS.LOGIN);
     }
   }
@@ -230,6 +230,7 @@ export const useAuthStore = defineStore("auth", () => {
     user,
     loading,
     error,
+    authChecked,
 
     // Getters
     isAuthenticated,

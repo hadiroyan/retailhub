@@ -92,18 +92,22 @@ export const useOrderStore = defineStore("order", () => {
   // Store actions
   // =========================================================================
 
+  let lastStoreOrdersRequest = 0;
   async function fetchStoreOrders(storeId, params = {}) {
+    const request = ++lastStoreOrdersRequest;
     loading.value = true;
     error.value = null;
     try {
       const response = await orderService.listStoreOrders(storeId, params);
+      // A slow answer to an older filter must not replace the newer one
+      if (request !== lastStoreOrdersRequest) return;
       storeOrders.value = response.data.content;
       totalStoreOrders.value = response.data.totalElements;
     } catch (err) {
+      if (request !== lastStoreOrdersRequest) return;
       error.value = err.response?.data?.message || "Failed to load orders";
-    } finally {
-      loading.value = false;
     }
+    loading.value = false;
   }
 
   async function updateOrderStatus(storeId, orderId, data) {

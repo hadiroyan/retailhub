@@ -1,172 +1,98 @@
 <template>
     <DashboardLayout>
-
-        <!-- Header -->
-        <div class="flex items-center justify-between mb-6">
+        <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
             <div>
-                <h1 class="text-2xl font-bold text-gray-900">Suppliers</h1>
-                <p class="text-sm text-gray-500 mt-0.5">Manage your store suppliers</p>
+                <h1 class="text-2xl font-bold">{{ t('supplier.title') }}</h1>
+                <p class="mt-0.5 text-sm text-muted">{{ t('supplier.text') }}</p>
             </div>
-            <button v-if="canWrite" @click="openCreate"
-                class="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors">
-                <i class="fas fa-plus"></i>
-                <span>Add Supplier</span>
-            </button>
+            <BaseButton v-if="canWrite" @click="openCreate">
+                <i class="fa-solid fa-plus" aria-hidden="true"></i>{{ t('supplier.add') }}
+            </BaseButton>
         </div>
 
-        <!-- Loading -->
-        <div v-if="loading" class="flex items-center justify-center py-20">
-            <i class="fas fa-spinner fa-spin text-blue-600 text-2xl"></i>
-        </div>
+        <ListState :loading="loading" :error="error" :empty="!suppliers.length" icon="fa-truck"
+            :title="t('supplier.empty')" :text="t('supplier.emptyText')" @retry="fetchSuppliers">
+            <template #action>
+                <BaseButton v-if="canWrite" @click="openCreate">{{ t('supplier.add') }}</BaseButton>
+            </template>
 
-        <!-- Error -->
-        <div v-else-if="error" class="p-4 bg-red-50 border border-red-200 rounded-lg text-sm text-red-600">
-            {{ error }}
-        </div>
-
-        <!-- Empty -->
-        <div v-else-if="suppliers.length === 0" class="flex flex-col items-center justify-center py-20 text-center">
-            <div class="w-16 h-16 rounded-full bg-blue-50 flex items-center justify-center mb-4">
-                <i class="fas fa-truck text-blue-400 text-2xl"></i>
-            </div>
-            <h3 class="font-semibold text-gray-900 mb-1">No suppliers yet</h3>
-            <p class="text-sm text-gray-500 mb-4">Add your first supplier to get started</p>
-            <button v-if="canWrite" @click="openCreate"
-                class="px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors">
-                Add Supplier
-            </button>
-        </div>
-
-        <!-- Supplier table -->
-        <div v-else class="bg-white rounded-xl border border-gray-200 overflow-hidden">
-            <table class="w-full text-sm">
-                <thead class="bg-gray-50 border-b border-gray-200">
-                    <tr>
-                        <th class="text-left px-4 py-3 font-medium text-gray-600">Supplier</th>
-                        <th class="text-left px-4 py-3 font-medium text-gray-600">Contact Person</th>
-                        <th class="text-left px-4 py-3 font-medium text-gray-600">Phone</th>
-                        <th class="text-left px-4 py-3 font-medium text-gray-600">Email</th>
-                        <th v-if="canWrite" class="text-left px-4 py-3 font-medium text-gray-600">Actions</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-gray-100">
-                    <tr v-for="supplier in suppliers" :key="supplier.id" class="hover:bg-gray-50 transition-colors">
-                        <td class="px-4 py-3">
-                            <p class="font-medium text-gray-900">{{ supplier.name }}</p>
-                            <p v-if="supplier.address" class="text-xs text-gray-400 truncate max-w-48">
-                                {{ supplier.address }}
-                            </p>
-                        </td>
-                        <td class="px-4 py-3 text-gray-500">{{ supplier.contactPerson || '-' }}</td>
-                        <td class="px-4 py-3 text-gray-500">{{ supplier.phone || '-' }}</td>
-                        <td class="px-4 py-3 text-gray-500">{{ supplier.email || '-' }}</td>
-                        <td v-if="canWrite" class="px-4 py-3">
-                            <div class="flex items-center gap-1">
-                                <button @click="openEdit(supplier)"
-                                    class="p-1.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                                    title="Edit">
-                                    <i class="fas fa-pen text-xs"></i>
+            <div class="overflow-x-auto rounded-xl border border-line bg-card">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>{{ t('common.name') }}</th>
+                            <th>{{ t('supplier.contact') }}</th>
+                            <th>{{ t('common.phone') }}</th>
+                            <th>{{ t('common.email') }}</th>
+                            <th v-if="canWrite"></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr v-for="supplier in suppliers" :key="supplier.id">
+                            <td>
+                                <p class="font-medium wrap-anywhere">{{ supplier.name }}</p>
+                                <p v-if="supplier.address" class="text-xs text-muted md:max-w-56 md:truncate">
+                                    {{ supplier.address }}
+                                </p>
+                            </td>
+                            <td :data-label="t('supplier.contact')">{{ supplier.contactPerson || '-' }}</td>
+                            <td :data-label="t('common.phone')">{{ supplier.phone || '-' }}</td>
+                            <td :data-label="t('common.email')">{{ supplier.email || '-' }}</td>
+                            <td v-if="canWrite" class="whitespace-nowrap md:text-right">
+                                <button type="button" class="icon-button" :title="t('common.edit')"
+                                    @click="openEdit(supplier)">
+                                    <i class="fa-solid fa-pen" aria-hidden="true"></i>
                                 </button>
-                                <button @click="openDelete(supplier)"
-                                    class="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                                    title="Delete">
-                                    <i class="fas fa-trash text-xs"></i>
+                                <button type="button" class="icon-button hover:text-danger"
+                                    :title="t('common.delete')" @click="openDelete(supplier)">
+                                    <i class="fa-solid fa-trash" aria-hidden="true"></i>
                                 </button>
-                            </div>
-                        </td>
-                    </tr>
-                </tbody>
-            </table>
-        </div>
-
-        <!-- Pagination -->
-        <div v-if="totalSuppliers > pageSize"
-            class="flex items-center justify-between mt-4 pt-4 border-t border-gray-200">
-            <p class="text-sm text-gray-500">Showing {{ suppliers.length }} of {{ totalSuppliers }} suppliers</p>
-            <div class="flex gap-2">
-                <button @click="changePage(currentPage - 1)" :disabled="currentPage === 0"
-                    class="px-3 py-1.5 text-sm text-gray-600 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed">
-                    <i class="fas fa-chevron-left"></i>
-                </button>
-                <button @click="changePage(currentPage + 1)" :disabled="(currentPage + 1) * pageSize >= totalSuppliers"
-                    class="px-3 py-1.5 text-sm text-gray-600 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed">
-                    <i class="fas fa-chevron-right"></i>
-                </button>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
             </div>
-        </div>
+            <PaginationBar :page="currentPage" :size="pageSize" :total="totalSuppliers" @change="changePage" />
+        </ListState>
 
-        <!-- Create/Edit modal -->
-        <Teleport to="body">
-            <div v-if="showFormModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4"
-                @click.self="closeFormModal">
-                <div class="bg-white rounded-xl shadow-xl w-full max-w-lg p-6 max-h-[90vh] overflow-y-auto">
-                    <h3 class="text-lg font-semibold text-gray-900 mb-4">
-                        {{ isEdit ? 'Edit Supplier' : 'Add Supplier' }}
-                    </h3>
-
-                    <div class="space-y-4">
-                        <div>
-                            <label class="block text-sm font-medium text-gray-700 mb-1">
-                                Name <span class="text-red-500">*</span>
-                            </label>
-                            <input v-model="form.name" type="text" placeholder="e.g. PT Supplier ABC"
-                                class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" />
-                        </div>
-                        <div>
-                            <label class="block text-sm font-medium text-gray-700 mb-1">Contact Person</label>
-                            <input v-model="form.contactPerson" type="text" placeholder="e.g. John Doe"
-                                class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" />
-                        </div>
-                        <div class="grid grid-cols-2 gap-3">
-                            <div>
-                                <label class="block text-sm font-medium text-gray-700 mb-1">Phone</label>
-                                <input v-model="form.phone" type="text" placeholder="08123456789"
-                                    class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" />
-                            </div>
-                            <div>
-                                <label class="block text-sm font-medium text-gray-700 mb-1">Email</label>
-                                <input v-model="form.email" type="email" placeholder="supplier@email.com"
-                                    class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" />
-                            </div>
-                        </div>
-                        <div>
-                            <label class="block text-sm font-medium text-gray-700 mb-1">Address</label>
-                            <textarea v-model="form.address" rows="2" placeholder="Supplier address"
-                                class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"></textarea>
-                        </div>
-                        <div>
-                            <label class="block text-sm font-medium text-gray-700 mb-1">Notes</label>
-                            <textarea v-model="form.notes" rows="2" placeholder="Optional notes"
-                                class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"></textarea>
-                        </div>
-
-                        <div v-if="formError"
-                            class="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-600">
-                            {{ formError }}
-                        </div>
-                    </div>
-
-                    <div class="flex gap-3 mt-5">
-                        <button @click="closeFormModal"
-                            class="flex-1 px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors">
-                            Cancel
-                        </button>
-                        <button @click="handleSubmit" :disabled="formLoading"
-                            class="flex-1 px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors disabled:opacity-50">
-                            <span v-if="formLoading">
-                                <i class="fas fa-spinner animate-spin mr-1"></i>Saving...
-                            </span>
-                            <span v-else>{{ isEdit ? 'Save Changes' : 'Add Supplier' }}</span>
-                        </button>
-                    </div>
+        <BaseModal v-model="showFormModal" :title="t(isEdit ? 'supplier.edit' : 'supplier.add')"
+            :submit-label="t(isEdit ? 'common.saveChanges' : 'supplier.add')" :loading="formLoading" :error="formError"
+            @submit="handleSubmit">
+            <div class="space-y-4">
+                <label class="block">
+                    <span class="form-label">{{ t('common.name') }} <span class="text-danger">*</span></span>
+                    <input v-model="form.name" type="text" class="form-field" :placeholder="t('supplier.nameExample')" />
+                </label>
+                <label class="block">
+                    <span class="form-label">{{ t('supplier.contact') }}</span>
+                    <input v-model="form.contactPerson" type="text" class="form-field"
+                        :placeholder="t('supplier.contactExample')" />
+                </label>
+                <div class="grid gap-4 sm:grid-cols-2">
+                    <label class="block">
+                        <span class="form-label">{{ t('common.phone') }}</span>
+                        <input v-model="form.phone" type="tel" maxlength="20" class="form-field" placeholder="08123456789" />
+                    </label>
+                    <label class="block">
+                        <span class="form-label">{{ t('common.email') }}</span>
+                        <input v-model="form.email" type="email" class="form-field" placeholder="supplier@email.com" />
+                    </label>
                 </div>
+                <label class="block">
+                    <span class="form-label">{{ t('common.address') }}</span>
+                    <textarea v-model="form.address" rows="2" class="form-field"></textarea>
+                </label>
+                <label class="block">
+                    <span class="form-label">{{ t('common.notes') }}</span>
+                    <textarea v-model="form.notes" rows="2" class="form-field"
+                        :placeholder="t('common.notesHint')"></textarea>
+                </label>
             </div>
-        </Teleport>
+        </BaseModal>
 
-        <!-- Delete modal -->
-        <DeleteConfirmModal v-model="showDeleteModal" :title="`Delete &quot;${selectedSupplier?.name}&quot;?`"
-            description="This supplier will be permanently deleted." :loading="deleteLoading" :error="deleteError" @confirm="handleDelete" />
-
+        <DeleteConfirmModal v-model="showDeleteModal" :title="t('common.deleteTitle', { name: selectedSupplier?.name })"
+            :description="t('supplier.deleteText')" :loading="deleteLoading" :error="deleteError"
+            @confirm="handleDelete" />
     </DashboardLayout>
 </template>
 
@@ -175,10 +101,15 @@ import { ref, computed, onMounted } from 'vue';
 import { useRoute } from 'vue-router';
 import { storeToRefs } from 'pinia';
 import DashboardLayout from '../../layouts/DashboardLayout.vue';
+import BaseButton from '../../components/common/BaseButton.vue';
+import BaseModal from '../../components/common/BaseModal.vue';
 import DeleteConfirmModal from '../../components/modals/DeleteConfirmModal.vue';
+import ListState from '../../components/common/ListState.vue';
+import PaginationBar from '../../components/common/PaginationBar.vue';
 import { useSupplierStore } from '../../stores/supplierStore';
 import { useAuthStore } from '../../stores/auth';
 import { ROLES } from '../../utils/constants';
+import { t, tServer } from '../../i18n';
 
 const route = useRoute();
 const supplierStore = useSupplierStore();
@@ -255,7 +186,7 @@ const closeFormModal = () => {
 
 const handleSubmit = async () => {
     if (!form.value.name?.trim()) {
-        formError.value = 'Supplier name is required';
+        formError.value = t('supplier.required');
         return;
     }
     formLoading.value = true;
@@ -276,7 +207,7 @@ const handleSubmit = async () => {
         closeFormModal();
         fetchSuppliers();
     } catch (err) {
-        formError.value = err.response?.data?.message || 'Failed to save supplier';
+        formError.value = tServer(err.response?.data?.message) ?? t('supplier.saveFailed');
     } finally {
         formLoading.value = false;
     }
@@ -302,7 +233,7 @@ const handleDelete = async () => {
         // The last supplier of this page is gone: show the page before it
         changePage(suppliers.value.length ? currentPage.value : Math.max(0, currentPage.value - 1));
     } catch (err) {
-        deleteError.value = err.response?.data?.message || 'Failed to delete supplier';
+        deleteError.value = tServer(err.response?.data?.message) ?? t('supplier.deleteFailed');
     } finally {
         deleteLoading.value = false;
     }

@@ -1,75 +1,63 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { mount } from "@vue/test-utils";
-import { api, route, router } from "../test/mocks";
+import { RouterLinkStub } from "@vue/test-utils";
+import { api, route } from "../test/mocks";
 import { click, findButtons, loginAs, mountPage, resetPage, textOf } from "../test/page";
 import { useAuthStore } from "../stores/auth";
 import { useCartStore } from "../stores/cartStore";
 import { useStoreStore } from "../stores/storeStore";
+import AccountMenu from "../components/layout/AccountMenu.vue";
 import AppFooter from "../components/layout/AppFooter.vue";
 import AuthLayout from "./AuthLayout.vue";
-import ChoiceLayout from "./ChoiceLayout.vue";
 import CustomerLayout from "./CustomerLayout.vue";
 import DashboardLayout from "./DashboardLayout.vue";
-import DefaultLayout from "./DefaultLayout.vue";
 
 vi.mock("../services/api", async () => (await import("../test/mocks")).apiModule);
 vi.mock("vue-router", async () => (await import("../test/mocks")).vueRouterModule);
 
 const show = (layout) => mountPage(layout, { realLayout: true, slots: { default: "Page content" } });
-const labels = (wrapper) => wrapper.findAll("button").map(textOf);
+const links = (wrapper, part = "*") => wrapper.findAllComponents(RouterLinkStub).filter((link) => link.element.closest(part)).map((link) => [textOf(link), link.props("to")]);
+const labels = (wrapper) => links(wrapper).map(([label]) => label);
+const openAccount = (wrapper) => wrapper.find('[aria-label="Akun Budi"]').trigger("click");
 
-beforeEach(() => resetPage());
+beforeEach(() => {
+  resetPage();
+  route.name = undefined;
+  localStorage.clear();
+});
 
-describe.each([["AuthLayout", AuthLayout], ["ChoiceLayout", ChoiceLayout]])("%s", (_, layout) => {
-  it("shows the page content", () => {
-    expect(mount(layout, { slots: { default: "Page content" } }).text()).toContain("Page content");
+describe("AuthLayout", () => {
+  it("shows the page content and a link to the home page", async () => {
+    const wrapper = await show(AuthLayout);
+
+    expect(wrapper.find("main").text()).toBe("Page content");
+    expect(wrapper.findComponent(RouterLinkStub).props("to")).toBe("/");
   });
 
-  it("can be empty", () => {
-    expect(mount(layout).text()).not.toContain("Page content");
+  it("can be empty", async () => {
+    expect((await mountPage(AuthLayout, { realLayout: true })).text()).not.toContain("Page content");
   });
 });
 
-describe.each([["DefaultLayout", DefaultLayout], ["CustomerLayout", CustomerLayout]])("%s", (_, layout) => {
-  it("offers login to a guest, not the account menu", async () => {
-    const wrapper = await show(layout);
+describe("CustomerLayout", () => {
+  it("offers cart, login and register to a guest, not the account menu", async () => {
+    const wrapper = await show(CustomerLayout);
 
-    expect(wrapper.text()).toContain("Page content");
+    expect(wrapper.find("main").text()).toBe("Page content");
     expect(wrapper.text()).not.toContain("Budi");
-    await click(wrapper, "Login");
-
-    expect(router.push).toHaveBeenCalledWith({ name: "login" });
+    expect(wrapper.find("header").text()).not.toContain("EN"); // the language is in the footer
+    expect(links(wrapper, "header").map(([, to]) => to.name)).toEqual(["home", "explore", "cart", "login", "register"]);
   });
 
-  it("logs the user out from the account menu", async () => {
-    loginAs("CUSTOMER");
-    api.post.mockResolvedValue({});
-    const wrapper = await show(layout);
-    expect(findButtons(wrapper, "Login")).toHaveLength(0);
+  it.each([
+    ["CUSTOMER", ["home", "explore", "order-history", "cart"]],
+    ["OWNER", ["home", "explore"]],
+  ])("shows cart and orders only to a role that can order: %s", async (role, names) => {
+    loginAs(role);
 
-    await click(wrapper, "Budi");
-    await click(wrapper, "Logout");
-
-    expect(api.post).toHaveBeenCalledWith("/api/auth/logout");
-    expect(useAuthStore().isAuthenticated).toBe(false);
-    expect(window.location.assign).toHaveBeenCalledExactlyOnceWith("/login");
+    expect(links(await show(CustomerLayout), "header").map(([, to]) => to.name)).toEqual(names);
   });
 
-  it("closes the account menu on a click outside it", async () => {
-    loginAs("CUSTOMER");
-    const wrapper = await show(layout);
-    await click(wrapper, "Budi");
-    expect(findButtons(wrapper, "Logout")).toHaveLength(1);
-
-    document.dispatchEvent(new Event("click"));
-    await wrapper.vm.$nextTick();
-
-    expect(findButtons(wrapper, "Logout")).toHaveLength(0);
-  });
-});
-
-describe("CustomerLayout cart badge", () => {
-  it.each([[3, "3"], [100, "99+"]])("shows %i items as %s", async (quantity, badge) => {
+  it.each([[3, "3"], [100, "99+"]])("shows %i items in the cart as %s", async (quantity, badge) => {
     const cart = useCartStore();
     cart.addItem({ id: "p1", price: 1 }, { id: "s1" });
     cart.updateQuantity("p1", "s1", quantity);
@@ -77,66 +65,167 @@ describe("CustomerLayout cart badge", () => {
     expect(labels(await show(CustomerLayout))).toContain(badge);
   });
 
-  it("is hidden for an empty cart", async () => {
+  it("shows no number for an empty cart", async () => {
     expect(labels(await show(CustomerLayout))).not.toContain("0");
+  });
+});
+
+describe("AccountMenu", () => {
+  it.each([
+    ["CUSTOMER", "Pembeli", ["order-history", "profile"]],
+    ["OWNER", "Pemilik toko", ["dashboard", "profile"]],
+  ])("shows the role and pages of %s", async (role, label, names) => {
+    loginAs(role);
+    const wrapper = await mountPage(AccountMenu);
+    expect(links(wrapper)).toEqual([]);
+
+    await openAccount(wrapper);
+
+    expect(wrapper.text()).toContain(label);
+    expect(links(wrapper).map(([, to]) => to.name)).toEqual(names);
+  });
+
+  it("logs the user out to the login page", async () => {
+    loginAs("CUSTOMER");
+    api.post.mockResolvedValue({});
+    const wrapper = await mountPage(AccountMenu);
+
+    await openAccount(wrapper);
+    await click(wrapper, "Keluar");
+
+    expect(api.post).toHaveBeenCalledWith("/api/auth/logout");
+    expect(useAuthStore().isAuthenticated).toBe(false);
+    expect(window.location.assign).toHaveBeenCalledExactlyOnceWith("/login");
+  });
+
+  it.each([
+    ["a click outside it", () => document.dispatchEvent(new Event("click"))],
+    ["Escape", (wrapper) => wrapper.trigger("keydown", { key: "Escape" })],
+  ])("closes on %s", async (_, act) => {
+    loginAs("CUSTOMER");
+    const wrapper = await mountPage(AccountMenu);
+    await openAccount(wrapper);
+    expect(findButtons(wrapper, "Keluar")).toHaveLength(1);
+
+    act(wrapper);
+    await wrapper.vm.$nextTick();
+
+    expect(findButtons(wrapper, "Keluar")).toHaveLength(0);
   });
 });
 
 describe("AppFooter", () => {
   it("offers products to a logged in user", async () => {
     loginAs("CUSTOMER");
-    const wrapper = await mountPage(AppFooter);
 
-    await click(wrapper, "Explore Products");
-
-    expect(router.push).toHaveBeenCalledWith({ name: "explore" });
-    expect(findButtons(wrapper, "Login")).toHaveLength(0);
+    expect(links(await mountPage(AppFooter))).toEqual([["Jelajahi produk", { name: "explore" }]]);
   });
 
   it("offers login and register to a guest", async () => {
-    const wrapper = await mountPage(AppFooter);
-
-    await click(wrapper, "Register");
-
-    expect(router.push).toHaveBeenCalledWith({ name: "register" });
-    expect(findButtons(wrapper, "Explore Products")).toHaveLength(0);
+    expect(links(await mountPage(AppFooter))).toEqual([
+      ["Masuk", { name: "login" }],
+      ["Daftar", { name: "register" }],
+    ]);
   });
 });
 
 describe("DashboardLayout", () => {
   const store = { id: "s1", name: "Toko A" };
 
-  it("opens the assigned store of an employee", async () => {
-    loginAs("ADMIN", { assignedStore: store });
+  const storeMenu = ["Dashboard", "Pesanan", "Produk", "Kategori", "Pembelian stok", "Supplier", "Karyawan", "Pengaturan toko"];
+  const menuOf = (wrapper) => links(wrapper, "aside").map(([label]) => label);
+
+  it.each(["ADMIN", "MANAGER"])("opens the assigned store of an employee: %s", async (role) => {
+    loginAs(role, { assignedStore: store });
     const wrapper = await show(DashboardLayout);
+
     expect(useStoreStore().activeStore).toEqual(store);
-
-    await click(wrapper, "Employees");
-
-    expect(router.push).toHaveBeenCalledWith({ name: "employee-store-employees", params: { storeId: "s1" } });
+    expect(menuOf(wrapper)).toEqual([...storeMenu.slice(0, -1), "Profil"]);
+    expect(links(wrapper)).toContainEqual(["Karyawan", expect.objectContaining({ name: "employee-store-employees", params: { storeId: "s1" } })]);
   });
 
-  it("does not show employee, category and supplier menus to staff", async () => {
+  it("does not show employee, category, supplier and settings menus to staff", async () => {
     loginAs("STAFF", { assignedStore: store });
-    const menu = labels(await show(DashboardLayout));
 
-    expect(menu).toEqual(expect.arrayContaining(["Dashboard", "Products", "Orders", "Purchase Order", "Profile"]));
-    for (const hidden of ["Employees", "Categories", "Supplier", "Settings"]) expect(menu).not.toContain(hidden);
+    expect(menuOf(await show(DashboardLayout))).toEqual(["Dashboard", "Pesanan", "Produk", "Pembelian stok", "Profil"]);
+  });
+
+  it("shows only the profile to an employee without a store", async () => {
+    loginAs("STAFF");
+
+    expect(menuOf(await show(DashboardLayout))).toEqual(["Profil"]);
   });
 
   it("shows store menus to an owner only after a store is chosen", async () => {
     loginAs("OWNER");
     const wrapper = await show(DashboardLayout);
-    expect(labels(wrapper)).toContain("My Stores");
-    expect(labels(wrapper)).not.toContain("Settings");
+    expect(menuOf(wrapper)).toEqual(["Toko saya", "Profil"]);
 
     useStoreStore().setActiveStore(store);
     await wrapper.vm.$nextTick();
-    expect(labels(wrapper)).toContain("Settings");
-    await click(wrapper, "My Stores");
 
-    expect(useStoreStore().activeStore).toBeNull();
-    expect(router.push).toHaveBeenCalledWith({ name: "owner-stores" });
+    expect(menuOf(wrapper)).toEqual(["Toko saya", ...storeMenu]);
+    expect(links(wrapper)).toContainEqual(["Pesanan", expect.objectContaining({ name: "store-orders", params: { storeId: "s1" } })]);
+  });
+
+  it.each([
+    ["owner-stores", null],
+    ["dashboard-owner", null],
+    ["profile", store],
+  ])("leaves the store on the list of stores only: %s", async (name, expected) => {
+    loginAs("OWNER");
+    route.name = name;
+    useStoreStore().setActiveStore(store);
+    await show(DashboardLayout);
+
+    expect(useStoreStore().activeStore).toEqual(expected);
+  });
+
+  it("marks only the open page in the menu", async () => {
+    loginAs("STAFF", { assignedStore: store });
+    route.name = "employee-store-products";
+    const wrapper = await show(DashboardLayout);
+
+    expect(wrapper.findAll('[aria-current="page"]').map(textOf)).toEqual(["Produk"]);
+  });
+
+  it("remembers the collapsed sidebar on the next page", async () => {
+    loginAs("OWNER");
+    const wrapper = await show(DashboardLayout);
+    expect(wrapper.find("aside").classes()).toContain("lg:w-56");
+
+    await click(wrapper, "Sembunyikan menu");
+    expect(wrapper.find("aside").classes()).toContain("lg:w-16");
+    expect((await show(DashboardLayout)).find("aside").classes()).toContain("lg:w-16");
+  });
+
+  it("still collapses when the browser blocks storage", async () => {
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new Error("blocked"); });
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("blocked"); });
+    loginAs("OWNER");
+    const wrapper = await show(DashboardLayout);
+
+    await click(wrapper, "Sembunyikan menu");
+    vi.restoreAllMocks();
+
+    expect(wrapper.find("aside").classes()).toContain("lg:w-16");
+  });
+
+  it.each([
+    ["the close button", (w) => w.find('[aria-label="Tutup menu"]').trigger("click")],
+    ["the dark area", (w) => w.find(".fixed.inset-0").trigger("click")],
+    ["Escape", (w) => w.trigger("keydown", { key: "Escape" })],
+    ["a menu link", (w) => w.find("aside nav").trigger("click")],
+  ])("closes the phone menu with %s", async (_, close) => {
+    loginAs("OWNER");
+    const wrapper = await show(DashboardLayout);
+    expect(wrapper.find("aside").classes()).toContain("max-lg:hidden");
+
+    await wrapper.find('[aria-label="Buka menu"]').trigger("click");
+    expect(wrapper.find("aside").classes()).not.toContain("max-lg:hidden");
+
+    await close(wrapper);
+    expect(wrapper.find("aside").classes()).toContain("max-lg:hidden");
   });
 
   it.each([
@@ -148,7 +237,7 @@ describe("DashboardLayout", () => {
     const wrapper = await show(DashboardLayout);
 
     expect(useStoreStore().activeStore).toEqual(expected);
-    expect(labels(wrapper).includes("Settings")).toBe(!!expected);
+    expect(menuOf(wrapper).includes("Pengaturan toko")).toBe(!!expected);
   });
 
   it("keeps the full data of the store that is already open", async () => {
@@ -163,20 +252,13 @@ describe("DashboardLayout", () => {
 
   it("shows no store menu to an unknown role", async () => {
     loginAs("OTHER");
-    const menu = labels(await show(DashboardLayout));
 
-    for (const hidden of ["Dashboard", "Products", "Orders", "All Stores"]) expect(menu).not.toContain(hidden);
+    expect(menuOf(await show(DashboardLayout))).toEqual(["Profil"]);
   });
 
-  it("logs out to the login page", async () => {
-    loginAs("OWNER");
-    api.post.mockResolvedValue({});
-    const wrapper = await show(DashboardLayout);
+  it("shows all stores to the super admin", async () => {
+    loginAs("SUPER_ADMIN");
 
-    await wrapper.findAll("button").find((b) => b.text().includes("Budi")).trigger("click");
-    await click(wrapper, "Logout");
-
-    expect(useAuthStore().isAuthenticated).toBe(false);
-    expect(window.location.assign).toHaveBeenCalledExactlyOnceWith("/login");
+    expect(menuOf(await show(DashboardLayout))).toEqual(["Semua toko", "Profil"]);
   });
 });

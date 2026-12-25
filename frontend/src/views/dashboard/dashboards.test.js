@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { flushPromises } from "@vue/test-utils";
+import { setLocale } from "../../i18n";
 import { api, router } from "../../test/mocks";
 import {
   answerGet, click, findButtons, mountPage, ok, pageOf, rejection, resetPage,
@@ -10,6 +12,8 @@ import SuperAdminDashboard from "./SuperAdminDashboard.vue";
 
 vi.mock("../../services/api", async () => (await import("../../test/mocks")).apiModule);
 vi.mock("vue-router", async () => (await import("../../test/mocks")).vueRouterModule);
+
+beforeEach(() => setLocale("en"));
 
 const url = "/api/v1/stores";
 const store = (status = "ACTIVE") => ({ id: "s1", name: "Toko A", slug: "toko-a", status });
@@ -52,6 +56,19 @@ describe("OwnerDashboard", () => {
 
     expect(api.delete).toHaveBeenCalledExactlyOnceWith("/api/v1/stores/s1");
     expect(wrapper.text()).toContain("No stores yet");
+  });
+
+  it("shows the page before it when the last store of a page is deleted", async () => {
+    answerGet({ [url]: pageOf([store()], 11) });
+    api.delete.mockResolvedValue(ok(null));
+    const wrapper = await mountPage(OwnerDashboard);
+    await click(wrapper, "Next page");
+
+    await wrapper.find(".fa-trash").trigger("click");
+    await flushPromises();
+    await click(wrapper, "Delete");
+
+    expect(api.get.mock.lastCall[1].params.page).toBe(0);
   });
 
   it("offers delete for an active store but not for a suspended one", async () => {
@@ -106,6 +123,7 @@ describe("SuperAdminDashboard", () => {
     const wrapper = await mountPage(SuperAdminDashboard);
 
     await click(wrapper, action);
+    expect(wrapper.find("dialog").text()).toContain("Toko A");
     expect(api.patch).not.toHaveBeenCalled();
     await click(wrapper, confirm);
 
