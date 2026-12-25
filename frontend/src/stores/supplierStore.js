@@ -95,18 +95,22 @@ export const useSupplierStore = defineStore("supplier", () => {
   // Purchase Order actions
   // =========================================================================
 
+  let lastPurchaseOrdersRequest = 0;
   async function fetchPurchaseOrders(storeId, params = {}) {
+    const request = ++lastPurchaseOrdersRequest;
     loading.value = true;
     error.value = null;
     try {
       const response = await supplierService.listPurchaseOrders(storeId, params);
+      // A slow answer to an older filter must not replace the newer one
+      if (request !== lastPurchaseOrdersRequest) return;
       purchaseOrders.value = response.data.content;
       totalPurchaseOrders.value = response.data.totalElements;
     } catch (err) {
+      if (request !== lastPurchaseOrdersRequest) return;
       error.value = err.response?.data?.message || "Failed to load purchase orders";
-    } finally {
-      loading.value = false;
     }
+    loading.value = false;
   }
 
   async function fetchPurchaseOrder(storeId, id) {

@@ -24,7 +24,7 @@
                             <th>{{ t('common.items') }}</th>
                             <th>{{ t('common.total') }}</th>
                             <th>{{ t('common.status') }}</th>
-                            <th v-if="canUpdateStatus"></th>
+                            <th></th>
                         </tr>
                     </thead>
                     <tbody>
@@ -51,12 +51,12 @@
                                 {{ formatCurrency(order.totalAmount) }}
                             </td>
                             <td :data-label="t('common.status')"><StatusLabel :status="order.status" /></td>
-                            <td v-if="canUpdateStatus" class="whitespace-nowrap md:text-right">
+                            <td class="whitespace-nowrap md:text-right">
                                 <button type="button" class="icon-button" :title="t('common.viewDetail')"
                                     @click="openDetail(order)">
                                     <i class="fa-solid fa-eye" aria-hidden="true"></i>
                                 </button>
-                                <button v-if="order.status !== 'DELIVERED' && order.status !== 'CANCELLED'"
+                                <button v-if="canUpdateStatus && order.status !== 'DELIVERED' && order.status !== 'CANCELLED'"
                                     type="button" class="icon-button" :title="t('common.updateStatus')"
                                     @click="openStatusModal(order)">
                                     <i class="fa-solid fa-pen" aria-hidden="true"></i>
@@ -72,7 +72,8 @@
         <OrderDetailModal v-model="showDetailModal" :order="selectedOrder" />
 
         <BaseModal v-model="showStatusModal" size="sm" :title="t('common.updateStatus')"
-            :subtitle="selectedOrder?.orderNumber" :submit-label="t('common.update')" :loading="statusLoading"
+            :subtitle="selectedOrder?.orderNumber" :submit-label="t('common.update')"
+            :submit-variant="newStatus === 'CANCELLED' ? 'danger' : 'primary'" :loading="statusLoading"
             :error="statusError" @submit="handleUpdateStatus">
             <div class="space-y-4">
                 <label class="block">
@@ -85,9 +86,16 @@
                 </label>
                 <label v-if="newStatus === 'SHIPPED'" class="block">
                     <span class="form-label">{{ t('order.tracking') }}</span>
-                    <input v-model="trackingNumber" type="text" class="form-field"
+                    <input v-model.trim="trackingNumber" type="text" maxlength="100" class="form-field"
                         :placeholder="t('order.trackingExample')" />
+                    <span class="mt-1 block text-muted">{{ t('order.trackingHint') }}</span>
                 </label>
+                <p v-if="newStatus === 'PROCESSING'" class="text-muted">{{ t('order.processingNote') }}</p>
+                <p v-if="newStatus === 'DELIVERED'" class="text-muted">{{ t('order.deliveredNote') }}</p>
+                <p v-if="newStatus === 'CANCELLED'" class="text-muted">
+                    {{ t('order.cancelNote') }}
+                    <template v-if="selectedOrder?.status === 'PROCESSING'">{{ t('order.restockNote') }}</template>
+                </p>
             </div>
         </BaseModal>
     </DashboardLayout>
@@ -193,10 +201,12 @@ const handleUpdateStatus = async () => {
     try {
         await orderStore.updateOrderStatus(storeId.value, selectedOrder.value.id, {
             status: newStatus.value,
-            trackingNumber: newStatus.value === 'SHIPPED' ? trackingNumber.value : undefined,
+            trackingNumber: (newStatus.value === 'SHIPPED' && trackingNumber.value) || undefined,
         });
         showStatusModal.value = false;
-        fetchWithFilters();
+        // With a filter the order leaves this list. It was the last one of the page: show the page before it
+        const pageIsEmpty = filterStatus.value && storeOrders.value.length === 1;
+        changePage(pageIsEmpty ? Math.max(0, currentPage.value - 1) : currentPage.value);
     } catch (err) {
         statusError.value = tServer(err.response?.data?.message) ?? t('common.updateFailed');
     } finally {

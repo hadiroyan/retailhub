@@ -76,6 +76,7 @@
                         <option value="">{{ t('employee.chooseRole') }}</option>
                         <option v-for="role in assignableRoles" :key="role" :value="role">{{ t(`role.${role}`) }}</option>
                     </select>
+                    <span v-if="createForm.role" class="mt-1 block text-muted">{{ t(`employee.can.${createForm.role}`) }}</span>
                 </label>
             </div>
         </BaseModal>
@@ -88,12 +89,13 @@
                 <select v-model="editRole" class="form-field">
                     <option v-for="role in assignableRoles" :key="role" :value="role">{{ t(`role.${role}`) }}</option>
                 </select>
+                <span class="mt-1 block text-muted">{{ t(`employee.can.${editRole}`) }}</span>
             </label>
         </BaseModal>
 
         <DeleteConfirmModal v-model="showDeleteModal"
             :title="t('employee.removeTitle', { name: selectedEmployee?.fullName })"
-            :description="t('employee.removeText')" :loading="deleteLoading" :error="deleteError"
+            :description="t('employee.removeText')" :confirm-label="t('employee.removeConfirm')" :loading="deleteLoading" :error="deleteError"
             @confirm="handleDelete" />
     </DashboardLayout>
 </template>
@@ -143,27 +145,33 @@ const assignableRoles = computed(() => {
 const showCreateModal = ref(false);
 const createLoading = ref(false);
 const createError = ref(null);
-const createForm = ref({ fullName: '', email: '', password: '', role: '' });
+const emptyForm = () => ({ fullName: '', email: '', password: '', role: '' });
+const createForm = ref(emptyForm());
 
 const openCreate = () => {
+    createForm.value = emptyForm();
     createError.value = null;
     showCreateModal.value = true;
 };
 
 const handleCreate = async () => {
     createError.value = null;
-    if (!createForm.value.fullName || !createForm.value.email ||
+    if (!createForm.value.fullName.trim() || !createForm.value.email ||
         !createForm.value.password || !createForm.value.role) {
         createError.value = t('employee.required');
+        return;
+    }
+    if (createForm.value.password.length < 8) {
+        createError.value = t('auth.passwordShort');
         return;
     }
     createLoading.value = true;
     try {
         await storeStore.createEmployee(storeId.value, createForm.value);
         showCreateModal.value = false;
-        createForm.value = { fullName: '', email: '', password: '', role: '' };
     } catch (err) {
-        createError.value = tServer(err.response?.data?.message) ?? t('employee.addFailed');
+        // The message of the server tells the person to log in, but this is an account of someone else
+        createError.value = err.response?.status === 409 ? t('employee.emailTaken') : tServer(err.response?.data?.message) ?? t('employee.addFailed');
     } finally {
         createLoading.value = false;
     }

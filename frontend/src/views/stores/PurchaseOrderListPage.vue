@@ -85,14 +85,23 @@
         </ListState>
 
         <BaseModal v-model="showFormModal" size="lg" :title="t('purchase.createTitle')"
-            :submit-label="t('purchase.createConfirm')" :loading="formLoading" :error="formError"
+            :submit-label="missing.length ? null : t('purchase.createConfirm')" :loading="formLoading" :error="formError"
             @submit="handleSubmit">
-            <div class="space-y-4">
+            <div v-if="missing.length" class="space-y-5">
+                <div v-for="item in missing" :key="item.text">
+                    <p class="font-medium">{{ t(item.text) }}</p>
+                    <p v-if="!item.canAdd" class="mt-1 text-muted">{{ t('purchase.askAdmin') }}</p>
+                    <RouterLink v-else :to="item.to" class="mt-1 inline-block font-semibold text-brand hover:underline">
+                        {{ t(item.link) }}
+                    </RouterLink>
+                </div>
+            </div>
+            <div v-else class="space-y-4">
                 <div class="grid gap-4 sm:grid-cols-2">
                     <label class="block">
                         <span class="form-label">{{ t('purchase.supplier') }} <span class="text-danger">*</span></span>
                         <select v-model="form.supplierId" class="form-field">
-                            <option value="">{{ t('purchase.chooseSupplier') }}</option>
+                            <option value="">{{ t(optionsLoaded ? 'purchase.chooseSupplier' : 'common.loading') }}</option>
                             <option v-for="supplier in suppliers" :key="supplier.id" :value="supplier.id">
                                 {{ supplier.name }}
                             </option>
@@ -115,7 +124,7 @@
                         class="mb-3 grid grid-cols-[4.5rem_1fr_auto] gap-2 max-sm:border-b max-sm:border-line/60 max-sm:pb-3 sm:grid-cols-[1fr_5.5rem_9rem_auto]">
                         <select v-model="item.productId" class="form-field max-sm:col-span-3"
                             :aria-label="t('purchase.product')">
-                            <option value="">{{ t('purchase.chooseProduct') }}</option>
+                            <option value="">{{ t(optionsLoaded ? 'purchase.chooseProduct' : 'common.loading') }}</option>
                             <option v-for="product in products" :key="product.id" :value="product.id">
                                 {{ product.name }}
                             </option>
@@ -183,7 +192,8 @@
         </BaseModal>
 
         <BaseModal v-model="showStatusModal" size="sm" :title="t('common.updateStatus')"
-            :subtitle="selectedOrder?.orderNumber" :submit-label="t('common.update')" :loading="statusLoading"
+            :subtitle="selectedOrder?.orderNumber" :submit-label="t('common.update')"
+            :submit-variant="newStatus === 'CANCELLED' ? 'danger' : 'primary'" :loading="statusLoading"
             :error="statusError" @submit="handleUpdateStatus">
             <label class="block">
                 <span class="form-label">{{ t('common.newStatus') }}</span>
@@ -194,6 +204,7 @@
                 </select>
             </label>
             <p v-if="newStatus === 'RECEIVED'" class="mt-3 text-muted">{{ t('purchase.receivedNote') }}</p>
+            <p v-if="newStatus === 'CANCELLED'" class="mt-3 text-muted">{{ t('purchase.cancelNote') }}</p>
         </BaseModal>
     </DashboardLayout>
 </template>
@@ -213,7 +224,7 @@ import { supplierService } from '../../services/supplierService';
 import { useSupplierStore } from '../../stores/supplierStore';
 import { useStoreStore } from '../../stores/storeStore';
 import { useAuthStore } from '../../stores/auth';
-import { ROLES } from '../../utils/constants';
+import { ROLES, ROUTE_NAMES } from '../../utils/constants';
 import { formatCurrency, formatDate } from '../../utils/helper';
 import { t, tServer } from '../../i18n';
 
@@ -274,6 +285,23 @@ const defaultForm = () => ({
 const form = ref(defaultForm());
 const suppliers = ref([]);
 const products = ref([]);
+const optionsLoaded = ref(false);
+
+// Without a supplier and a product there is nothing to choose in the form
+const missing = computed(() => {
+    if (!optionsLoaded.value) return [];
+    const page = (key) => ({
+        name: ROUTE_NAMES[`${userRole.value === ROLES.OWNER ? '' : 'EMPLOYEE_'}STORE_${key}`],
+        params: { storeId: storeId.value },
+    });
+    return [
+        !suppliers.value.length && {
+            // A MANAGER can see the suppliers but not add one
+            text: 'purchase.noSupplier', link: 'supplier.add', to: page('SUPPLIER'), canAdd: userRole.value !== ROLES.MANAGER,
+        },
+        !products.value.length && { text: 'purchase.noProduct', link: 'product.add', to: page('PRODUCTS'), canAdd: true },
+    ].filter(Boolean);
+});
 
 // shortcut: loads every page, use a search field when stores have thousands of products
 const loadAll = async (fetchPage) => {
@@ -307,12 +335,14 @@ const removeItem = (index) => {
 const openCreate = async () => {
     form.value = defaultForm();
     formError.value = null;
+    optionsLoaded.value = false;
     showFormModal.value = true;
     try {
         [suppliers.value, products.value] = await Promise.all([
             loadAll(supplierService.listSuppliers),
             loadAll(storeService.getInternalProducts),
         ]);
+        optionsLoaded.value = true;
     } catch (err) {
         formError.value = tServer(err.response?.data?.message) ?? t('purchase.loadFailed');
     }
@@ -330,7 +360,7 @@ const handleSubmit = async () => {
         formError.value = t('purchase.supplierRequired');
         return;
     }
-    if (form.value.items.some(i => !i.productId || !i.quantity || !i.unitPrice)) {
+    if (form.value.items.some(i => !i.productId || !Number.isInteger(i.quantity) || i.quantity < 1 || !(i.unitPrice > 0))) {
         formError.value = t('purchase.itemsRequired');
         return;
     }
@@ -398,7 +428,9 @@ const handleUpdateStatus = async () => {
             { status: newStatus.value }
         );
         showStatusModal.value = false;
-        fetchWithFilters();
+        // With a filter the purchase leaves this list. It was the last one of the page: show the page before it
+        const pageIsEmpty = filterStatus.value && purchaseOrders.value.length === 1;
+        changePage(pageIsEmpty ? Math.max(0, currentPage.value - 1) : currentPage.value);
     } catch (err) {
         statusError.value = tServer(err.response?.data?.message) ?? t('common.updateFailed');
     } finally {

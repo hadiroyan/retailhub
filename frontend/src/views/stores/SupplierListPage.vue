@@ -30,7 +30,7 @@
                     <tbody>
                         <tr v-for="supplier in suppliers" :key="supplier.id">
                             <td>
-                                <p class="font-medium">{{ supplier.name }}</p>
+                                <p class="font-medium wrap-anywhere">{{ supplier.name }}</p>
                                 <p v-if="supplier.address" class="text-xs text-muted md:max-w-56 md:truncate">
                                     {{ supplier.address }}
                                 </p>
@@ -71,7 +71,7 @@
                 <div class="grid gap-4 sm:grid-cols-2">
                     <label class="block">
                         <span class="form-label">{{ t('common.phone') }}</span>
-                        <input v-model="form.phone" type="tel" class="form-field" placeholder="08123456789" />
+                        <input v-model="form.phone" type="tel" maxlength="20" class="form-field" placeholder="08123456789" />
                     </label>
                     <label class="block">
                         <span class="form-label">{{ t('common.email') }}</span>
