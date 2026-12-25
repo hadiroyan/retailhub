@@ -107,6 +107,7 @@ export const ROUTE_NAMES = {
   PROFILE: "profile",
   FORBIDDEN: "forbidden",
   NOT_FOUND: "not-found",
+  SERVER_ERROR: "server-error",
 
   // Owner store management
   OWNER_STORES: "owner-stores",
@@ -158,7 +159,6 @@ export const ROUTE_PATHS = {
 
   PROFILE: "/profile",
   FORBIDDEN: "/403",
-  NOT_FOUND: "/404",
 
   // Owner store management
   OWNER_STORES: "/dashboard/owner/stores",

@@ -34,8 +34,10 @@ export const useAuthStore = defineStore("auth", () => {
         authChecked.value = true;
         return true;
       })
-      .catch(() => {
-        authChecked.value = true;
+      .catch((err) => {
+        // Server down or broken: not known if there is a session, so ask again on the next page
+        const status = err.response?.status;
+        authChecked.value = !!status && status < 500;
         return false;
       })
       .finally(() => {
@@ -230,6 +232,7 @@ export const useAuthStore = defineStore("auth", () => {
     user,
     loading,
     error,
+    authChecked,
 
     // Getters
     isAuthenticated,

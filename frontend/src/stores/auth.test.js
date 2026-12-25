@@ -143,6 +143,15 @@ describe("auth store", () => {
 
       expect(await auth.checkAuth()).toBe(false);
       expect(await auth.checkAuth()).toBe(false);
+      expect(authService.getCurrentUser).toHaveBeenCalledTimes(1);
+    });
+
+    it("asks again after the server failed", async () => {
+      authService.getCurrentUser.mockRejectedValueOnce(apiError(500)).mockResolvedValue({ data: owner });
+
+      expect(await auth.checkAuth()).toBe(false);
+      expect(auth.authChecked).toBe(false);
+      expect(await auth.checkAuth()).toBe(true);
     });
   });
 

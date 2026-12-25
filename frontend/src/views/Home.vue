@@ -1,5 +1,5 @@
 <template>
-    <DefaultLayout>
+    <CustomerLayout>
         <!-- Hero Section -->
         <section class="bg-paper py-20">
             <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -189,13 +189,13 @@
                 </div>
             </div>
         </section>
-    </DefaultLayout>
+    </CustomerLayout>
 </template>
 
 <script setup>
 import { useRouter } from 'vue-router';
 import { ROUTE_NAMES } from '../utils/constants';
-import DefaultLayout from '../layouts/DefaultLayout.vue';
+import CustomerLayout from '../layouts/CustomerLayout.vue';
 import Button from '../components/common/BaseButton.vue';
 
 const router = useRouter();

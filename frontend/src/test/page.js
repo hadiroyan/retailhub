@@ -11,7 +11,7 @@ const slotOnly = {
     return this.$slots.default?.();
   },
 };
-const layouts = { AuthLayout: slotOnly, CustomerLayout: slotOnly, DashboardLayout: slotOnly, DefaultLayout: slotOnly };
+const layouts = { AuthLayout: slotOnly, CustomerLayout: slotOnly, DashboardLayout: slotOnly };
 
 /** Call in beforeEach: clean mocks, a new Pinia, and the given role logged in (null = guest). */
 export function resetPage(role = null, params = {}) {

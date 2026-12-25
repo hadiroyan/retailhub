@@ -1,6 +1,8 @@
+import { watch } from "vue";
 import { createRouter, createWebHistory } from "vue-router";
 import { ROUTE_PATHS, ROUTE_NAMES } from "../utils/constants";
 import { useAuthStore } from "../stores/auth";
+import { locale, t } from "../i18n";
 
 // Existing views
 import Home from "../views/Home.vue";
@@ -10,8 +12,7 @@ import OwnerDashboard from "../views/dashboard/OwnerDashboard.vue";
 import CustomerDashboard from "../views/dashboard/CustomerDashboard.vue";
 import SuperAdminDashboard from "../views/dashboard/SuperAdminDashboard.vue";
 import Profile from "../views/profile/Profile.vue";
-import NotFound from "../views/NotFound.vue";
-import Forbidden from "../views/Forbidden.vue";
+import ErrorPage from "../views/ErrorPage.vue";
 
 // Store views
 import CreateStorePage from "../views/stores/CreateStorePage.vue";
@@ -49,13 +50,13 @@ const routes = [
     path: ROUTE_PATHS.LOGIN,
     name: ROUTE_NAMES.LOGIN,
     component: Login,
-    meta: { guest: true },
+    meta: { guest: true, title: "auth.login" },
   },
   {
     path: ROUTE_PATHS.REGISTER,
     name: ROUTE_NAMES.REGISTER,
     component: Register,
-    meta: { guest: true },
+    meta: { guest: true, title: "auth.registerTitle" },
   },
   {
     // Old addresses, from before register became one page
@@ -66,7 +67,7 @@ const routes = [
     path: ROUTE_PATHS.VERIFY_EMAIL,
     name: ROUTE_NAMES.VERIFY_EMAIL,
     component: VerifyEmailPage,
-    meta: { requiresAuth: true, title: "Verify Email" },
+    meta: { requiresAuth: true, title: "verify.title" },
   },
 
   // =========================================================================
@@ -75,7 +76,7 @@ const routes = [
   {
     path: ROUTE_PATHS.DASHBOARD,
     name: ROUTE_NAMES.DASHBOARD,
-    component: Forbidden, // never shown, beforeEnter always redirects
+    component: ErrorPage, // never shown, beforeEnter always redirects
     // Not "redirect": that runs before the global guard has loaded the user
     beforeEnter: () => {
       const authStore = useAuthStore();
@@ -104,7 +105,7 @@ const routes = [
     meta: {
       requiresAuth: true,
       roles: ["OWNER"],
-      title: "My Stores",
+      title: "nav.stores",
     },
   },
   {
@@ -114,7 +115,7 @@ const routes = [
     meta: {
       requiresAuth: true,
       roles: ["CUSTOMER"],
-      title: "Customer Dashboard",
+      title: "nav.explore",
     },
   },
   {
@@ -124,7 +125,7 @@ const routes = [
     meta: {
       requiresAuth: true,
       roles: ["SUPER_ADMIN"],
-      title: "Admin Dashboard",
+      title: "nav.allStores",
     },
   },
 
@@ -138,7 +139,7 @@ const routes = [
     meta: {
       requiresAuth: true,
       roles: ["OWNER"],
-      title: "My Stores",
+      title: "nav.stores",
     },
   },
   {
@@ -148,7 +149,7 @@ const routes = [
     meta: {
       requiresAuth: true,
       roles: ["OWNER"],
-      title: "Create Store",
+      title: "title.createStore",
     },
   },
   {
@@ -158,7 +159,7 @@ const routes = [
     meta: {
       requiresAuth: true,
       roles: ["OWNER"],
-      title: "Edit Store",
+      title: "title.editStore",
     },
   },
   {
@@ -168,7 +169,7 @@ const routes = [
     meta: {
       requiresAuth: true,
       roles: ["OWNER", "ADMIN", "MANAGER", "STAFF"],
-      title: "Store Dashboard",
+      title: "nav.dashboard",
     },
   },
   {
@@ -178,7 +179,7 @@ const routes = [
     meta: {
       requiresAuth: true,
       roles: ["OWNER", "ADMIN", "MANAGER"],
-      title: "Employees",
+      title: "nav.employees",
     },
   },
   {
@@ -188,7 +189,7 @@ const routes = [
     meta: {
       requiresAuth: true,
       roles: ["OWNER", "ADMIN", "MANAGER", "STAFF"],
-      title: "Categories",
+      title: "nav.categories",
     },
   },
   {
@@ -198,7 +199,7 @@ const routes = [
     meta: {
       requiresAuth: true,
       roles: ["OWNER", "ADMIN", "MANAGER", "STAFF"],
-      title: "Products",
+      title: "nav.products",
     },
   },
   {
@@ -208,7 +209,7 @@ const routes = [
     meta: {
       requiresAuth: true,
       roles: ["OWNER"],
-      title: "Store Settings",
+      title: "nav.settings",
     },
   },
   {
@@ -218,7 +219,7 @@ const routes = [
     meta: {
       requiresAuth: true,
       roles: ["OWNER"],
-      title: "Orders",
+      title: "nav.orders",
     },
   },
   {
@@ -228,7 +229,7 @@ const routes = [
     meta: {
       requiresAuth: true,
       roles: ["OWNER"],
-      title: "Orders",
+      title: "nav.suppliers",
     },
   },
   {
@@ -238,7 +239,7 @@ const routes = [
     meta: {
       requiresAuth: true,
       roles: ["OWNER"],
-      title: "Orders",
+      title: "nav.purchaseOrders",
     },
   },
 
@@ -252,7 +253,7 @@ const routes = [
     meta: {
       requiresAuth: true,
       roles: ["ADMIN", "MANAGER", "STAFF"],
-      title: "Store Dashboard",
+      title: "nav.dashboard",
     },
   },
   {
@@ -262,7 +263,7 @@ const routes = [
     meta: {
       requiresAuth: true,
       roles: ["ADMIN", "MANAGER"],
-      title: "Employees",
+      title: "nav.employees",
     },
   },
   {
@@ -272,7 +273,7 @@ const routes = [
     meta: {
       requiresAuth: true,
       roles: ["ADMIN", "MANAGER", "STAFF"],
-      title: "Categories",
+      title: "nav.categories",
     },
   },
   {
@@ -282,7 +283,7 @@ const routes = [
     meta: {
       requiresAuth: true,
       roles: ["ADMIN", "MANAGER", "STAFF"],
-      title: "Products",
+      title: "nav.products",
     },
   },
   {
@@ -292,7 +293,7 @@ const routes = [
     meta: {
       requiresAuth: true,
       roles: ["ADMIN", "MANAGER", "STAFF"],
-      title: "Orders",
+      title: "nav.orders",
     },
   },
 
@@ -303,7 +304,7 @@ const routes = [
     meta: {
       requiresAuth: true,
       roles: ["ADMIN", "MANAGER"],
-      title: "Orders",
+      title: "nav.suppliers",
     },
   },
 
@@ -314,7 +315,7 @@ const routes = [
     meta: {
       requiresAuth: true,
       roles: ["ADMIN", "MANAGER", "STAFF"],
-      title: "Orders",
+      title: "nav.purchaseOrders",
     },
   },
 
@@ -325,19 +326,19 @@ const routes = [
     path: ROUTE_PATHS.EXPLORE,
     name: ROUTE_NAMES.EXPLORE,
     component: ExplorePage,
-    meta: { title: "Explore Products" },
+    meta: { title: "nav.explore" },
   },
   {
     path: ROUTE_PATHS.STORE_DETAIL,
     name: ROUTE_NAMES.STORE_DETAIL,
     component: StoreDetailPage,
-    meta: { title: "Store" },
+    meta: { title: "title.store" },
   },
   {
     path: ROUTE_PATHS.PRODUCT_DETAIL,
     name: ROUTE_NAMES.PRODUCT_DETAIL,
     component: ProductDetailPage,
-    meta: { title: "Product" },
+    meta: { title: "title.product" },
   },
 
   // =========================================================================
@@ -347,19 +348,19 @@ const routes = [
     path: ROUTE_PATHS.CART,
     name: ROUTE_NAMES.CART,
     component: CartPage,
-    meta: { title: "Cart" },
+    meta: { title: "nav.cart" },
   },
   {
     path: ROUTE_PATHS.CHECKOUT,
     name: ROUTE_NAMES.CHECKOUT,
     component: CheckoutPage,
-    meta: { requiresAuth: true, roles: ["CUSTOMER"], title: "Checkout" },
+    meta: { requiresAuth: true, roles: ["CUSTOMER"], title: "title.checkout" },
   },
   {
     path: ROUTE_PATHS.ORDER_HISTORY,
     name: ROUTE_NAMES.ORDER_HISTORY,
     component: OrderHistoryPage,
-    meta: { requiresAuth: true, roles: ["CUSTOMER"], title: "My Orders" },
+    meta: { requiresAuth: true, roles: ["CUSTOMER"], title: "nav.myOrders" },
   },
 
   // =========================================================================
@@ -371,7 +372,7 @@ const routes = [
     component: Profile,
     meta: {
       requiresAuth: true,
-      title: "Profile",
+      title: "nav.profile",
     },
   },
 
@@ -381,20 +382,26 @@ const routes = [
   {
     path: ROUTE_PATHS.FORBIDDEN,
     name: ROUTE_NAMES.FORBIDDEN,
-    component: Forbidden,
-    meta: { title: "403 - Forbidden" },
-  },
-  {
-    path: ROUTE_PATHS.NOT_FOUND,
-    name: ROUTE_NAMES.NOT_FOUND,
-    component: NotFound,
-    meta: { title: "404 - Not Found" },
+    component: ErrorPage,
+    props: { type: "forbidden" },
+    meta: { title: "error.forbidden" },
   },
 
-  // Catch-all (must be last)
+  // These two match every address and must be last. The address stays, so a refresh tries it again.
   {
     path: "/:pathMatch(.*)*",
-    redirect: { name: ROUTE_NAMES.NOT_FOUND },
+    name: ROUTE_NAMES.NOT_FOUND,
+    component: ErrorPage,
+    props: { type: "notFound" },
+    meta: { title: "error.notFound" },
+  },
+  {
+    // Only opened by name, from the guard below
+    path: "/:pathMatch(.*)*",
+    name: ROUTE_NAMES.SERVER_ERROR,
+    component: ErrorPage,
+    props: { type: "server" },
+    meta: { title: "error.server" },
   },
 ];
 
@@ -409,15 +416,20 @@ const router = createRouter({
 router.beforeEach(async (to, from) => {
   const authStore = useAuthStore();
 
-  // Set page title
-  document.title = to.meta.title
-    ? `${to.meta.title} - RetailHub`
-    : "RetailHub - Multi-Store Retail Management";
-
   const loggedIn = await authStore.checkAuth();
 
   // ================= PROTECTED ROUTE =================
   if (to.meta.requiresAuth && !loggedIn) {
+    // No answer from the server: the user may still be logged in, so do not ask for a login
+    if (!authStore.authChecked) {
+      return {
+        name: ROUTE_NAMES.SERVER_ERROR,
+        params: { pathMatch: to.path.slice(1).split("/") },
+        query: to.query,
+        hash: to.hash,
+      };
+    }
+
     return {
       name: ROUTE_NAMES.LOGIN,
       query: { redirect: to.fullPath },
@@ -441,7 +453,14 @@ router.beforeEach(async (to, from) => {
   return true;
 });
 
+const setTitle = () => {
+  const { title } = router.currentRoute.value.meta;
+  document.title = title ? `${t(title)} - RetailHub` : `RetailHub - ${t("title.home")}`;
+};
+watch(locale, setTitle);
+
 router.afterEach((to, from) => {
+  setTitle();
   window.scrollTo(0, 0);
   console.log(`Navigated from ${from.path} to ${to.path}`);
 });

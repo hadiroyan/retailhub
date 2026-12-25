@@ -1,254 +1,189 @@
 <template>
-  <div class="min-h-screen flex flex-col bg-gray-50">
-
-    <!-- Topbar -->
-    <header class="bg-white border-b border-gray-200 h-16 flex items-center px-4 sticky top-0 z-50 shadow-sm">
-      <div class="flex items-center justify-between w-full">
-
-        <!-- Left: toggle + brand -->
-        <div class="flex items-center gap-3">
-          <button @click="toggleSidebar"
-            class="p-2 rounded-lg text-gray-500 hover:bg-gray-100 hover:text-blue-600 transition-colors">
-            <i :class="['fas', sidebarOpen ? 'fa-times' : 'fa-bars']"></i>
-          </button>
-          <span class="text-xl font-bold text-blue-600 cursor-pointer"
-            @click="router.push({ name: ROUTE_NAMES.DASHBOARD })">
-            RetailHub
-          </span>
-          <!-- Store context badge -->
-          <span v-if="activeStore" class="hidden sm:flex items-center gap-1 text-sm text-gray-500">
-            <i class="fas fa-chevron-right text-xs text-gray-300"></i>
-            <span class="font-medium text-gray-700">{{ activeStore.name }}</span>
-          </span>
-        </div>
-
-        <!-- Right: user info + logout -->
-        <div class="relative" ref="dropdownRef">
-          <!-- User Button -->
-          <button @click="toggleDropdown"
-            class="flex items-center gap-3 rounded-xl px-3 py-2 hover:bg-gray-100 transition cursor-pointer">
-            <div class="hidden sm:flex flex-col items-start leading-tight">
-              <span class="text-sm font-medium text-gray-800">{{ userName }}</span>
-              <span class="text-xs text-gray-500">{{ userRole }}</span>
-            </div>
-            <div class="h-9 w-9 rounded-full bg-gray-200 flex items-center justify-center">
-              <i class="fas fa-user text-gray-500 text-sm"></i>
-            </div>
-          </button>
-
-          <!-- Dropdown -->
-          <div v-if="isDropdownOpen"
-            class="absolute right-0 mt-2 w-52 rounded-xl border border-gray-200 bg-white shadow-lg overflow-hidden">
-            <button @click="router.push({ name: ROUTE_NAMES.PROFILE })"
-              class="flex w-full items-center gap-3 px-4 py-3 text-sm text-gray-700 hover:bg-gray-50 transition">
-              <i class="fas fa-user-circle w-4"></i>
-              Profile
-            </button>
-            <div class="border-t border-gray-100"></div>
-            <button @click="handleLogout"
-              class="flex w-full items-center gap-3 px-4 py-3 text-sm text-red-500 hover:bg-red-50 transition">
-              <i class="fas fa-sign-out-alt w-4"></i>
-              Logout
-            </button>
-          </div>
-        </div>
-
+  <div class="min-h-dvh bg-gray-50" @keydown.esc="closeMenu">
+    <header class="sticky top-0 z-40 flex h-14 items-center gap-2 border-b border-line bg-white px-2 sm:px-4">
+      <button ref="menuButton" type="button" :aria-label="t('nav.openMenu')" :aria-expanded="menuOpen"
+        class="flex size-11 items-center justify-center rounded-lg text-muted hover:bg-ink/5 hover:text-ink lg:hidden"
+        @click="openMenu">
+        <i class="fa-solid fa-bars" aria-hidden="true"></i>
+      </button>
+      <RouterLink :to="{ name: ROUTE_NAMES.DASHBOARD }" class="rounded-md text-brand">
+        <AppLogo />
+      </RouterLink>
+      <div class="ml-auto">
+        <AccountMenu />
       </div>
     </header>
 
-    <!-- Body -->
-    <div class="flex flex-1 overflow-hidden">
+    <div class="flex">
+      <div v-if="menuOpen" class="fixed inset-0 z-40 bg-ink/50 lg:hidden" @click="closeMenu"></div>
 
-      <!-- Sidebar -->
-      <aside :class="[
-        'bg-white border-r border-gray-200 flex flex-col transition-all duration-300 ease-in-out overflow-hidden shrink-0',
-        sidebarOpen ? 'w-56' : 'w-16'
+      <!-- A drawer on small screens, a column on large ones -->
+      <aside ref="sidebar" class="flex w-64 shrink-0 flex-col border-r border-line bg-white" :class="[
+        menuOpen ? 'max-lg:fixed max-lg:inset-y-0 max-lg:left-0 max-lg:z-50' : 'max-lg:hidden',
+        'lg:sticky lg:top-14 lg:h-[calc(100dvh-3.5rem)]',
+        collapsed ? 'lg:w-16' : 'lg:w-56',
       ]">
-        <nav class="flex-1 py-4 flex flex-col gap-1 px-2 overflow-y-auto">
+        <div class="flex h-14 shrink-0 items-center justify-between border-b border-line pr-2 pl-4 text-brand lg:hidden">
+          <AppLogo />
+          <button type="button" :aria-label="t('nav.closeMenu')"
+            class="flex size-11 items-center justify-center rounded-lg text-muted hover:bg-ink/5" @click="closeMenu">
+            <i class="fa-solid fa-xmark text-lg" aria-hidden="true"></i>
+          </button>
+        </div>
 
-          <!-- Back to My Stores — only when inside a store context (OWNER) -->
-          <template v-if="activeStore && isOwner">
-            <button @click="goBackToMyStores"
-              class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-gray-500 hover:bg-gray-100 hover:text-blue-600 transition-colors w-full cursor-pointer">
-              <i class="fas fa-arrow-left w-4 text-center shrink-0"></i>
-              <span v-if="sidebarOpen" class="truncate whitespace-nowrap">My Stores</span>
-            </button>
-            <div class="border-t border-gray-100 my-1"></div>
+        <nav class="flex-1 space-y-0.5 overflow-y-auto overscroll-contain p-2" :aria-label="t('nav.menu')"
+          @click="menuOpen = false">
+          <template v-if="storeName">
+            <RouterLink v-if="isOwner" :to="{ name: ROUTE_NAMES.OWNER_STORES }" :title="t('nav.stores')"
+              class="flex h-10 items-center gap-3 rounded-lg px-3.5 text-sm text-muted hover:bg-ink/5 hover:text-ink">
+              <i class="fa-solid fa-arrow-left w-5 shrink-0 text-center" aria-hidden="true"></i>
+              <span :class="labelClass">{{ t('nav.stores') }}</span>
+            </RouterLink>
+            <p class="truncate px-3.5 pt-2 pb-1.5 font-bold" :class="labelClass" :title="storeName">{{ storeName }}</p>
           </template>
 
-          <!-- Nav items -->
-          <button v-for="item in navItems" :key="item.name" @click="navigate(item)"
-            :title="!sidebarOpen ? item.name : ''" :class="[
-              'flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors w-full cursor-pointer',
-              isActive(item)
-                ? 'bg-blue-50 text-blue-600 font-medium border-r-2 border-blue-600'
-                : 'text-gray-600 hover:bg-gray-50 hover:text-blue-600'
-            ]">
-            <i :class="`fas ${item.icon} w-4 text-center shrink-0`"></i>
-            <span v-if="sidebarOpen" class="truncate whitespace-nowrap">{{ item.name }}</span>
-          </button>
-
+          <RouterLink v-for="item in navItems" :key="item.label" :to="{ name: item.name, params: item.params }"
+            :title="t(item.label)" :aria-current="isActive(item) ? 'page' : undefined"
+            class="flex h-11 items-center gap-3 rounded-lg px-3.5 text-sm transition-colors lg:h-10"
+            :class="isActive(item) ? 'bg-brand-soft font-semibold text-brand' : 'text-ink/80 hover:bg-ink/5 hover:text-ink'">
+            <i class="fa-solid w-5 shrink-0 text-center" :class="item.icon" aria-hidden="true"></i>
+            <span class="truncate" :class="labelClass">{{ t(item.label) }}</span>
+          </RouterLink>
         </nav>
+
+        <button type="button" :aria-expanded="!collapsed" :title="t(collapsed ? 'nav.expand' : 'nav.collapse')"
+          class="hidden h-12 shrink-0 items-center gap-3 border-t border-line px-5.5 text-sm text-muted hover:text-ink lg:flex"
+          @click="toggleCollapsed">
+          <i class="fa-solid w-5 shrink-0 text-center" :class="collapsed ? 'fa-angles-right' : 'fa-angles-left'"
+            aria-hidden="true"></i>
+          <span :class="labelClass">{{ t('nav.collapse') }}</span>
+        </button>
       </aside>
 
-      <!-- Main content -->
-      <main class="flex-1 overflow-y-auto p-6">
+      <main class="min-w-0 flex-1 p-4 md:p-6">
         <slot></slot>
       </main>
-
     </div>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue';
-import { useRouter, useRoute } from 'vue-router';
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
+import { useRoute } from 'vue-router';
 import { storeToRefs } from 'pinia';
+import AppLogo from '../components/common/AppLogo.vue';
+import AccountMenu from '../components/layout/AccountMenu.vue';
+import { t } from '../i18n';
 import { useAuthStore } from '../stores/auth';
 import { useStoreStore } from '../stores/storeStore';
 import { ROUTE_NAMES, ROLES } from '../utils/constants';
 
-const router = useRouter();
+const { OWNER, ADMIN, MANAGER, STAFF, SUPER_ADMIN } = ROLES;
+
+// Daily work first. The route name is STORE_<key> for the owner and EMPLOYEE_STORE_<key> for employees.
+const STORE_MENU = [
+  { key: 'DASHBOARD', label: 'nav.dashboard', icon: 'fa-chart-simple', roles: [OWNER, ADMIN, MANAGER, STAFF] },
+  { key: 'ORDERS', label: 'nav.orders', icon: 'fa-receipt', roles: [OWNER, ADMIN, MANAGER, STAFF] },
+  { key: 'PRODUCTS', label: 'nav.products', icon: 'fa-box', roles: [OWNER, ADMIN, MANAGER, STAFF] },
+  { key: 'CATEGORIES', label: 'nav.categories', icon: 'fa-folder', roles: [OWNER, ADMIN, MANAGER] },
+  { key: 'PURCHASE_ORDER', label: 'nav.purchaseOrders', icon: 'fa-file-invoice', roles: [OWNER, ADMIN, MANAGER, STAFF] },
+  { key: 'SUPPLIER', label: 'nav.suppliers', icon: 'fa-truck-field', roles: [OWNER, ADMIN, MANAGER] },
+  { key: 'EMPLOYEES', label: 'nav.employees', icon: 'fa-users', roles: [OWNER, ADMIN, MANAGER] },
+  { key: 'SETTINGS', label: 'nav.settings', icon: 'fa-gear', roles: [OWNER] },
+];
+const MY_STORES_PAGES = [ROUTE_NAMES.DASHBOARD_OWNER, ROUTE_NAMES.OWNER_STORES];
+const SIDEBAR_KEY = 'sidebar-collapsed';
+
 const route = useRoute();
 const authStore = useAuthStore();
 const storeStore = useStoreStore();
-
-const { userName, userRole } = storeToRefs(authStore);
+const { userRole, assignedStore, ownerStores } = storeToRefs(authStore);
 const { activeStore } = storeToRefs(storeStore);
 
-const sidebarOpen = ref(true);
-const isDropdownOpen = ref(false)
+const isOwner = computed(() => userRole.value === OWNER);
+const currentStore = computed(() => {
+  if (userRole.value === SUPER_ADMIN) return null;
+  return isOwner.value ? activeStore.value : assignedStore.value;
+});
+const storeName = computed(() => currentStore.value?.name);
 
-const toggleDropdown = () => {
-  isDropdownOpen.value = !isDropdownOpen.value
-}
-const toggleSidebar = () => {
-  sidebarOpen.value = !sidebarOpen.value;
-};
-
-// Role checks
-const isOwner = computed(() => userRole.value === ROLES.OWNER);
-const isAdmin = computed(() => userRole.value === ROLES.ADMIN);
-const isManager = computed(() => userRole.value === ROLES.MANAGER);
-const isStaff = computed(() => userRole.value === ROLES.STAFF);
-const isSuperAdmin = computed(() => userRole.value === ROLES.SUPER_ADMIN);
-
-// Nav items per role
 const navItems = computed(() => {
-  const storeId = activeStore.value?.id;
+  const storeId = currentStore.value?.id;
+  const profile = { label: 'nav.profile', icon: 'fa-user', name: ROUTE_NAMES.PROFILE };
+  const storeItems = storeId
+    ? STORE_MENU.filter((item) => item.roles.includes(userRole.value)).map((item) => ({
+      ...item,
+      name: ROUTE_NAMES[`${isOwner.value ? '' : 'EMPLOYEE_'}STORE_${item.key}`],
+      params: { storeId },
+    }))
+    : [];
 
-  // OWNER — inside store context
-  if (isOwner.value && storeId) {
-    return [
-      { name: 'Dashboard', icon: 'fa-chart-bar', routeName: ROUTE_NAMES.STORE_DASHBOARD, params: { storeId } },
-      { name: 'Employees', icon: 'fa-users', routeName: ROUTE_NAMES.STORE_EMPLOYEES, params: { storeId } },
-      { name: 'Categories', icon: 'fa-folder', routeName: ROUTE_NAMES.STORE_CATEGORIES, params: { storeId } },
-      { name: 'Products', icon: 'fa-box', routeName: ROUTE_NAMES.STORE_PRODUCTS, params: { storeId } },
-      { name: 'Settings', icon: 'fa-cog', routeName: ROUTE_NAMES.STORE_SETTINGS, params: { storeId } },
-      { name: 'Orders', icon: 'fa-shopping-cart', routeName: ROUTE_NAMES.STORE_ORDERS, params: { storeId } },
-      { name: 'Supplier', icon: 'fa-truck-fast', routeName: ROUTE_NAMES.STORE_SUPPLIER, params: { storeId } },
-      { name: 'Purchase Order', icon: 'fa-file-invoice', routeName: ROUTE_NAMES.STORE_PURCHASE_ORDER, params: { storeId } },
-    ];
-  }
-
-  // OWNER — no store selected yet
   if (isOwner.value) {
-    return [
-      { name: 'My Stores', icon: 'fa-store', routeName: ROUTE_NAMES.OWNER_STORES },
-      { name: 'Profile', icon: 'fa-user', routeName: ROUTE_NAMES.PROFILE },
-    ];
+    return storeId ? storeItems : [{ label: 'nav.stores', icon: 'fa-store', name: ROUTE_NAMES.OWNER_STORES }, profile];
   }
-
-  // ADMIN
-  if (isAdmin.value) {
-    return [
-      { name: 'Dashboard', icon: 'fa-chart-bar', routeName: ROUTE_NAMES.EMPLOYEE_STORE_DASHBOARD, params: { storeId } },
-      { name: 'Employees', icon: 'fa-users', routeName: ROUTE_NAMES.EMPLOYEE_STORE_EMPLOYEES, params: { storeId } },
-      { name: 'Categories', icon: 'fa-folder', routeName: ROUTE_NAMES.EMPLOYEE_STORE_CATEGORIES, params: { storeId } },
-      { name: 'Products', icon: 'fa-box', routeName: ROUTE_NAMES.EMPLOYEE_STORE_PRODUCTS, params: { storeId } },
-      { name: 'Orders', icon: 'fa-shopping-cart', routeName: ROUTE_NAMES.EMPLOYEE_STORE_ORDERS, params: { storeId } },
-      { name: 'Supplier', icon: 'fa-truck-fast', routeName: ROUTE_NAMES.EMPLOYEE_STORE_SUPPLIER, params: { storeId } },
-      { name: 'Purchase Order', icon: 'fa-file-invoice', routeName: ROUTE_NAMES.EMPLOYEE_STORE_PURCHASE_ORDER, params: { storeId } },
-      { name: 'Profile', icon: 'fa-user', routeName: ROUTE_NAMES.PROFILE },
-    ];
+  if (userRole.value === SUPER_ADMIN) {
+    return [{ label: 'nav.allStores', icon: 'fa-store', name: ROUTE_NAMES.DASHBOARD_ADMIN }, profile];
   }
-
-  // MANAGER
-  if (isManager.value) {
-    return [
-      { name: 'Dashboard', icon: 'fa-chart-bar', routeName: ROUTE_NAMES.EMPLOYEE_STORE_DASHBOARD, params: { storeId } },
-      { name: 'Employees', icon: 'fa-users', routeName: ROUTE_NAMES.EMPLOYEE_STORE_EMPLOYEES, params: { storeId } },
-      { name: 'Categories', icon: 'fa-folder', routeName: ROUTE_NAMES.EMPLOYEE_STORE_CATEGORIES, params: { storeId } },
-      { name: 'Products', icon: 'fa-box', routeName: ROUTE_NAMES.EMPLOYEE_STORE_PRODUCTS, params: { storeId } },
-      { name: 'Orders', icon: 'fa-shopping-cart', routeName: ROUTE_NAMES.EMPLOYEE_STORE_ORDERS, params: { storeId } },
-      { name: 'Supplier', icon: 'fa-truck-fast', routeName: ROUTE_NAMES.EMPLOYEE_STORE_SUPPLIER, params: { storeId } },
-      { name: 'Purchase Order', icon: 'fa-file-invoice', routeName: ROUTE_NAMES.EMPLOYEE_STORE_PURCHASE_ORDER, params: { storeId } },
-      { name: 'Profile', icon: 'fa-user', routeName: ROUTE_NAMES.PROFILE },
-    ];
-  }
-
-  // STAFF
-  if (isStaff.value) {
-    return [
-      { name: 'Dashboard', icon: 'fa-chart-bar', routeName: ROUTE_NAMES.EMPLOYEE_STORE_DASHBOARD, params: { storeId } },
-      { name: 'Products', icon: 'fa-box', routeName: ROUTE_NAMES.EMPLOYEE_STORE_PRODUCTS, params: { storeId } },
-      { name: 'Orders', icon: 'fa-shopping-cart', routeName: ROUTE_NAMES.EMPLOYEE_STORE_ORDERS, params: { storeId } },
-      { name: 'Purchase Order', icon: 'fa-file-invoice', routeName: ROUTE_NAMES.EMPLOYEE_STORE_PURCHASE_ORDER, params: { storeId } },
-      { name: 'Profile', icon: 'fa-user', routeName: ROUTE_NAMES.PROFILE },
-    ];
-  }
-
-  // SUPER_ADMIN
-  if (isSuperAdmin.value) {
-    return [
-      { name: 'All Stores', icon: 'fa-store', routeName: ROUTE_NAMES.DASHBOARD_ADMIN },
-      { name: 'Profile', icon: 'fa-user', routeName: ROUTE_NAMES.PROFILE },
-    ];
-  }
-
-  return [];
+  return [...storeItems, profile];
 });
 
-const isActive = (item) => route.name === item.routeName;
+const isActive = (item) => route.name === item.name
+  || (item.name === ROUTE_NAMES.OWNER_STORES && MY_STORES_PAGES.includes(route.name));
 
-const navigate = (item) => {
-  router.push({ name: item.routeName, params: item.params || {} });
-};
-
-const handleLogout = async () => {
-  await authStore.logout();
-};
-
-const goBackToMyStores = () => {
-  storeStore.setActiveStore(null);
-  router.push({ name: ROUTE_NAMES.OWNER_STORES });
-};
-
-const dropdownRef = ref(null)
-
-const closeDropdown = (e) => {
-  if (dropdownRef.value && !dropdownRef.value.contains(e.target)) {
-    isDropdownOpen.value = false
+// Every page has its own copy of this layout, so the choice is kept in the browser
+const readCollapsed = () => {
+  try {
+    return localStorage.getItem(SIDEBAR_KEY) === 'true';
+  } catch {
+    return false;
   }
-}
+};
+const collapsed = ref(readCollapsed());
+// The drawer on small screens always shows the text
+const labelClass = computed(() => (collapsed.value ? 'lg:sr-only' : ''));
+
+const toggleCollapsed = () => {
+  collapsed.value = !collapsed.value;
+  try {
+    localStorage.setItem(SIDEBAR_KEY, collapsed.value);
+  } catch {
+    // Storage is blocked: the choice lasts until the next page
+  }
+};
+
+const menuOpen = ref(false);
+const menuButton = ref(null);
+const sidebar = ref(null);
+
+const openMenu = async () => {
+  menuOpen.value = true;
+  await nextTick();
+  sidebar.value.querySelector('button').focus();
+};
+const closeMenu = () => {
+  if (!menuOpen.value) return;
+  menuOpen.value = false;
+  menuButton.value.focus();
+};
+// Keyboard focus that leaves the open drawer closes it
+const closeOnFocusOutside = (event) => {
+  if (menuOpen.value && !sidebar.value?.contains(event.target)) menuOpen.value = false;
+};
 
 onMounted(() => {
-  document.addEventListener('click', closeDropdown)
+  document.addEventListener('focusin', closeOnFocusOutside);
 
-  // ADMIN/MANAGER/STAFF — set activeStore dari assignedStore JWT
-  if (!isOwner.value && !isSuperAdmin.value && authStore.assignedStore) {
-    storeStore.setActiveStore(authStore.assignedStore);
+  if (isOwner.value) {
+    if (MY_STORES_PAGES.includes(route.name)) {
+      storeStore.setActiveStore(null);
+      return;
+    }
+    // After a refresh, take the store from the URL
+    const ownStore = ownerStores.value?.find((store) => store.id === route.params.storeId);
+    if (ownStore && activeStore.value?.id !== ownStore.id) storeStore.setActiveStore(ownStore);
+  } else if (userRole.value !== SUPER_ADMIN && assignedStore.value) {
+    storeStore.setActiveStore(assignedStore.value);
   }
-
-  // OWNER — after a refresh, take the store from the URL
-  const ownStore = authStore.ownerStores?.find((store) => store.id === route.params.storeId);
-  if (ownStore && activeStore.value?.id !== ownStore.id) {
-    storeStore.setActiveStore(ownStore);
-  }
-})
-
-onUnmounted(() => document.removeEventListener('click', closeDropdown))
-
+});
+onUnmounted(() => document.removeEventListener('focusin', closeOnFocusOutside));
 </script>
-
-<style scoped></style>

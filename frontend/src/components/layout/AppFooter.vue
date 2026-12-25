@@ -3,7 +3,7 @@
         <div
             class="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-6 sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8">
             <div>
-                <p class="font-bold text-ink">RetailHub</p>
+                <AppLogo class="mb-1 text-brand" />
                 <p>{{ t('footer.tagline') }}</p>
             </div>
 
@@ -21,6 +21,7 @@
 <script setup>
 import { computed } from 'vue';
 import { storeToRefs } from 'pinia';
+import AppLogo from '../common/AppLogo.vue';
 import LanguageSwitcher from '../common/LanguageSwitcher.vue';
 import { t } from '../../i18n';
 import { useAuthStore } from '../../stores/auth';

@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { nextTick } from "vue";
 import { api } from "../test/mocks";
 import { ok, rejection, resetPage } from "../test/page";
+import { setLocale, t } from "../i18n";
 import router from "./index";
 
 vi.mock("../services/api", async () => (await import("../test/mocks")).apiModule);
@@ -35,11 +37,11 @@ describe("router guard", () => {
   );
 
   it.each([
-    ["OWNER", "/dashboard/owner/stores/create", "Create Store - RetailHub"],
+    ["OWNER", "/dashboard/owner/stores/create", "Buat toko - RetailHub"],
     ["CUSTOMER", "/checkout", "Checkout - RetailHub"],
-    ["SUPER_ADMIN", "/dashboard/admin", "Admin Dashboard - RetailHub"],
-    ["STAFF", "/dashboard/store/s1/products", "Products - RetailHub"],
-    ["MANAGER", "/dashboard/store/s1/employees", "Employees - RetailHub"],
+    ["SUPER_ADMIN", "/dashboard/admin", "Semua toko - RetailHub"],
+    ["STAFF", "/dashboard/store/s1/products", "Produk - RetailHub"],
+    ["MANAGER", "/dashboard/store/s1/employees", "Karyawan - RetailHub"],
   ])("lets %s open %s", async (role, path, title) => {
     expect((await open(path, { roles: [role] })).path).toBe(path);
     expect(document.title).toBe(title);
@@ -114,7 +116,44 @@ describe("router guard", () => {
     expect(current.query.redirect).toBe("/dashboard");
   });
 
-  it("shows the not found page for an unknown address", async () => {
-    expect((await open("/unknown/page")).name).toBe("not-found");
+  it("shows the not found page for an unknown address and keeps the address", async () => {
+    const current = await open("/unknown/page");
+
+    expect(current.name).toBe("not-found");
+    expect(current.path).toBe("/unknown/page");
+  });
+
+  it.each([null, 500, 503])("does not ask for a login when the server fails with %s", async (status) => {
+    api.get.mockRejectedValue(rejection("Server error", status));
+    await router.push("/dashboard/owner/stores?page=2");
+
+    expect(router.currentRoute.value.name).toBe("server-error");
+    expect(router.currentRoute.value.fullPath).toBe("/dashboard/owner/stores?page=2");
+
+    // The server is back: the next page asks again
+    expect((await open("/dashboard/owner", { roles: ["OWNER"] })).name).toBe("dashboard-owner");
+  });
+
+  it("still opens a public page when the server fails", async () => {
+    api.get.mockRejectedValue(rejection("Server error", 500));
+    await router.push("/explore");
+
+    expect(router.currentRoute.value.name).toBe("explore");
+  });
+
+  it("translates the page title when the language changes", async () => {
+    await open("/cart");
+    expect(document.title).toBe("Keranjang - RetailHub");
+
+    setLocale("en");
+    await nextTick();
+    expect(document.title).toBe("Cart - RetailHub");
+    setLocale("id");
+  });
+
+  it("has a translated title on every page", () => {
+    const titles = router.getRoutes().map((r) => r.meta.title).filter(Boolean);
+
+    expect(titles.filter((title) => t(title) === title)).toEqual([]);
   });
 });

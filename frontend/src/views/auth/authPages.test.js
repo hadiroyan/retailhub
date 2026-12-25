@@ -3,9 +3,8 @@ import { RouterLinkStub } from "@vue/test-utils";
 import { api, route, router } from "../../test/mocks";
 import { click, field, findButtons, loginAs, mountPage, ok, rejection, resetPage, submit } from "../../test/page";
 import { useAuthStore } from "../../stores/auth";
-import Forbidden from "../Forbidden.vue";
+import ErrorPage from "../ErrorPage.vue";
 import Home from "../Home.vue";
-import NotFound from "../NotFound.vue";
 import Login from "./Login.vue";
 import Register from "./Register.vue";
 import VerifyEmailPage from "./VerifyEmailPage.vue";
@@ -27,6 +26,12 @@ const linkTo = (wrapper, label) =>
   wrapper.findAllComponents(RouterLinkStub).find((link) => link.text() === label).props("to");
 
 describe("Login", () => {
+  it.each([[{ expired: "1" }, true], [{}, false]])("explains why a user is here again: %o", async (query, shown) => {
+    route.query = query;
+
+    expect((await mountPage(Login)).text().includes("Sesimu sudah berakhir.")).toBe(shown);
+  });
+
   it("logs in and opens the dashboard", async () => {
     api.post.mockResolvedValue(ok({ user: { email: "budi@mail.com", roles: ["CUSTOMER"] } }));
     const wrapper = await mountPage(Login);
@@ -269,8 +274,6 @@ describe("navigation pages", () => {
   it.each([
     ["Home", Home, "Get Started Free", "register"],
     ["Home", Home, "Sign In", "login"],
-    ["NotFound", NotFound, "Go Home", "home"],
-    ["Forbidden", Forbidden, "Go Home", "home"],
   ])("%s button %#: opens the right page", async (_, page, label, name) => {
     const wrapper = await mountPage(page);
     expect(router.push).not.toHaveBeenCalled();
@@ -279,11 +282,54 @@ describe("navigation pages", () => {
 
     expect(router.push).toHaveBeenCalledExactlyOnceWith({ name });
   });
+});
 
-  it.each([["NotFound", NotFound], ["Forbidden", Forbidden]])("%s goes back without a new page", async (_, page) => {
-    await click(await mountPage(page), "Go Back");
+describe("ErrorPage", () => {
+  const show = (type) => mountPage(ErrorPage, { props: { type } });
+  afterEach(() => window.history.replaceState(null, ""));
+
+  it.each([
+    ["notFound", null, {}, "Halaman tidak ditemukan", "Ke beranda", "home"],
+    ["notFound", "OWNER", {}, "Halaman tidak ditemukan", "Ke halaman utama", "dashboard"],
+    ["forbidden", "CUSTOMER", {}, "Tidak ada akses", "Ke halaman utama", "dashboard"],
+    ["forbidden", "STAFF", { assignedStore: { id: "s1" } }, "Tidak ada akses", "Ke halaman utama", "dashboard"],
+    // Their dashboard would only come back to this page
+    ["forbidden", "STAFF", {}, "Belum terhubung ke toko", "Ke beranda", "home"],
+  ])("%s for %s %o", async (type, role, data, title, button, name) => {
+    loginAs(role, data);
+    const wrapper = await show(type);
+    expect(wrapper.find("h1").text()).toBe(title);
+
+    await click(wrapper, button);
+
+    expect(router.push).toHaveBeenCalledExactlyOnceWith({ name });
+  });
+
+  it("goes back only when there is a page to go back to", async () => {
+    expect(findButtons(await show("notFound"), "Kembali")).toHaveLength(0);
+
+    window.history.replaceState({ back: "/explore" }, "");
+    await click(await show("notFound"), "Kembali");
 
     expect(router.back).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers another account only to a logged in user without access", async () => {
+    expect(findButtons(await show("forbidden"), "Masuk dengan akun lain")).toHaveLength(0);
+
+    loginAs("CUSTOMER");
+    api.post.mockResolvedValue({});
+    await click(await show("forbidden"), "Masuk dengan akun lain");
+
+    expect(window.location.assign).toHaveBeenCalledExactlyOnceWith("/login");
+  });
+
+  it("loads the page again when the server failed", async () => {
+    const reload = vi.spyOn(window.location, "reload").mockImplementation(() => {});
+
+    await click(await show("server"), "Coba lagi");
+
+    expect(reload).toHaveBeenCalledTimes(1);
     expect(router.push).not.toHaveBeenCalled();
   });
 });
