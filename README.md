@@ -204,6 +204,8 @@ Additional documentation is available in the `docs` directory:
 
 ## Production
 
+To run it on a VPS, see [Deploy to a VPS](deploy/README.md).
+
 The `prod` profile has no defaults for `DB_PASSWORD`, `COOKIE_DOMAIN`, `FRONTEND_URL` and the
 mail settings, so set them first (see `backend/.env.example`). Without `FRONTEND_URL` the browser
 requests of a frontend on another address are refused.

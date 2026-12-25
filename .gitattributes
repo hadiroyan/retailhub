@@ -1,0 +1,2 @@
+# Shell scripts run on Linux, also when they are checked out on Windows
+*.sh text eol=lf
