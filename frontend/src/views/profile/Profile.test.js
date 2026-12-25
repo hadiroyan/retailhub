@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { setLocale } from "../../i18n";
 import { api } from "../../test/mocks";
 import { click, field, findButtons, loginAs, mountPage, ok, rejection, resetPage } from "../../test/page";
 import { useAuthStore } from "../../stores/auth";
@@ -9,6 +10,7 @@ vi.mock("vue-router", async () => (await import("../../test/mocks")).vueRouterMo
 
 describe("Profile", () => {
   beforeEach(() => {
+    setLocale("en");
     resetPage();
     loginAs("CUSTOMER", { phone: "0812", address: "Jakarta", emailVerified: true });
   });
@@ -41,7 +43,7 @@ describe("Profile", () => {
     await field(wrapper, "Your full name").setValue(" ");
     await click(wrapper, "Save Changes");
 
-    expect(wrapper.text()).toContain("Full name is required");
+    expect(wrapper.text()).toContain("Enter your full name.");
     expect(api.put).not.toHaveBeenCalled();
   });
 
@@ -76,8 +78,9 @@ describe("Profile", () => {
 
   it.each([
     ["", "newpass123", "newpass123", "Current password is required"],
-    ["oldpass123", "short", "short", "New password must be at least 8 characters"],
-    ["oldpass123", "newpass123", "newpass124", "Passwords do not match"],
+    ["oldpass123", "short", "short", "The password must be 8 to 72 characters."],
+    ["samepass123", "samepass123", "samepass123", "must be different from the current one"],
+    ["oldpass123", "newpass123", "newpass124", "The passwords do not match."],
   ])("does not send password change %s / %s / %s", async (current, next, confirm, message) => {
     const wrapper = await mountPage(Profile);
 
@@ -101,9 +104,9 @@ describe("Profile", () => {
   });
 
   it("offers email verification only while the email is not verified", async () => {
-    expect(findButtons(await mountPage(Profile), "Verify now")).toHaveLength(0);
+    expect(findButtons(await mountPage(Profile), "Send code")).toHaveLength(0);
 
     loginAs("CUSTOMER", { emailVerified: false });
-    expect(findButtons(await mountPage(Profile), "Verify now")).toHaveLength(1);
+    expect(findButtons(await mountPage(Profile), "Send code")).toHaveLength(1);
   });
 });

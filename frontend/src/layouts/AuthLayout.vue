@@ -1,28 +1,24 @@
-<script setup>
-</script>
-
 <template>
-    <div class="min-h-screen bg-linear-to-br from-blue-50 to-indigo-100 flex items-center justify-center px-4 py-8">
-        <div class="w-full max-w-md">
-            <!-- Logo/Brand Section -->
-            <div class="text-center mb-4">
-                <h1 class="text-4xl font-bold text-blue-600 mb-2">
-                    RetailHub
-                </h1>
-                <p class="text-gray-600">Multi-Store Retail Management Platform</p>
-            </div>
+    <div class="on-dark relative isolate flex min-h-dvh flex-col overflow-hidden">
+        <StreetScene />
 
-            <!-- Main Content (Card wrapper) -->
-            <div class="bg-white rounded-lg shadow-xl p-8">
+        <header class="flex items-center justify-between px-4 py-3 sm:px-8">
+            <RouterLink to="/" class="rounded-md">
+                <AppLogo />
+            </RouterLink>
+            <LanguageSwitcher />
+        </header>
+
+        <main class="m-auto w-full max-w-md px-4 pt-1 pb-4">
+            <div class="rounded-2xl border border-line bg-card p-5 sm:px-7">
                 <slot></slot>
             </div>
-
-            <!-- Footer Links -->
-            <div class="mt-6 text-center text-sm text-gray-600">
-                <p>&copy; 2026 RetailHub. All rights reserved.</p>
-            </div>
-        </div>
+        </main>
     </div>
 </template>
 
-<style scoped></style>
+<script setup>
+import AppLogo from '../components/common/AppLogo.vue';
+import LanguageSwitcher from '../components/common/LanguageSwitcher.vue';
+import StreetScene from '../components/layout/StreetScene.vue';
+</script>

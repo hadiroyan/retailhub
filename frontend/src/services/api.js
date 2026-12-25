@@ -31,6 +31,11 @@ api.interceptors.response.use(
   (error) => {
     console.error("Response Error:", error.response?.status, error.config?.url);
 
+    // No answer: server down, no internet or timeout. Without a message the pages blame the input.
+    if (!error.response) {
+      error.response = { data: { message: "Cannot reach the server. Check your connection and try again." } };
+    }
+
     // Validation errors have a list of violations in place of a message
     const data = error.response?.data;
     if (data?.violations?.length && !data.message) {

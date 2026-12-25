@@ -95,8 +95,7 @@ export const PRODUCT_STATUS = {
 export const ROUTE_NAMES = {
   HOME: "home",
   LOGIN: "login",
-  REGISTER_CUSTOMER: "register-customer",
-  REGISTER_OWNER: "register-owner",
+  REGISTER: "register",
   VERIFY_EMAIL: 'verify-email',
 
   // Dashboard routes
@@ -108,6 +107,7 @@ export const ROUTE_NAMES = {
   PROFILE: "profile",
   FORBIDDEN: "forbidden",
   NOT_FOUND: "not-found",
+  SERVER_ERROR: "server-error",
 
   // Owner store management
   OWNER_STORES: "owner-stores",
@@ -148,8 +148,7 @@ export const ROUTE_NAMES = {
 export const ROUTE_PATHS = {
   HOME: "/",
   LOGIN: "/login",
-  REGISTER_CUSTOMER: "/register/customer",
-  REGISTER_OWNER: "/register/owner",
+  REGISTER: "/register",
   VERIFY_EMAIL: '/verify-email',
 
   DASHBOARD: "/dashboard",
@@ -160,7 +159,6 @@ export const ROUTE_PATHS = {
 
   PROFILE: "/profile",
   FORBIDDEN: "/403",
-  NOT_FOUND: "/404",
 
   // Owner store management
   OWNER_STORES: "/dashboard/owner/stores",

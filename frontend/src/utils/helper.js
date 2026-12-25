@@ -1,4 +1,6 @@
-// Format currency (IDR)
+import { locale } from "../i18n";
+
+// Format currency (IDR), written the Indonesian way in every language
 export const formatCurrency = (amount) => {
   return new Intl.NumberFormat("id-ID", {
     style: "currency",
@@ -11,7 +13,7 @@ export const formatCurrency = (amount) => {
 
 // Format date
 export const formatDate = (date) => {
-  return new Intl.DateTimeFormat("id-ID", {
+  return new Intl.DateTimeFormat(locale.value === "en" ? "en-GB" : "id-ID", {
     year: "numeric",
     month: "long",
     day: "numeric",
@@ -60,9 +62,3 @@ export const parseJwt = (token) => {
     return null;
   }
 }
-
-export const getImageUrl = (path) => {
-  if (!path) return null;
-  if (path.startsWith('http')) return path; // sudah full URL
-  return `${import.meta.env.VITE_API_BASE_URL}${path}`;
-};

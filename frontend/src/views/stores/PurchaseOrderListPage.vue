@@ -1,382 +1,211 @@
 <template>
     <DashboardLayout>
-
-        <!-- Header -->
-        <div class="flex items-center justify-between mb-6">
+        <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
             <div>
-                <h1 class="text-2xl font-bold text-gray-900">Purchase Orders</h1>
-                <p class="text-sm text-gray-500 mt-0.5">Manage restock orders from suppliers</p>
+                <h1 class="text-2xl font-bold">{{ t('purchase.title') }}</h1>
+                <p class="mt-0.5 text-sm text-muted">{{ t('purchase.text') }}</p>
             </div>
-            <div class="flex items-center gap-3">
-                <!-- Filter status -->
-                <select v-model="filterStatus" @change="fetchWithFilters"
-                    class="px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
-                    <option value="">All Status</option>
-                    <option value="PENDING">PENDING</option>
-                    <option value="CONFIRMED">CONFIRMED</option>
-                    <option value="RECEIVED">RECEIVED</option>
-                    <option value="CANCELLED">CANCELLED</option>
+            <div class="flex flex-wrap items-center gap-3 max-sm:w-full">
+                <select v-model="filterStatus" class="form-field w-auto flex-1 sm:w-48" :aria-label="t('common.status')"
+                    @change="fetchWithFilters">
+                    <option value="">{{ t('status.all') }}</option>
+                    <option v-for="status in STATUSES" :key="status" :value="status">{{ t(`status.${status}`) }}</option>
                 </select>
-                <button v-if="canWrite" @click="openCreate"
-                    class="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors">
-                    <i class="fas fa-plus"></i>
-                    <span>Create PO</span>
-                </button>
+                <BaseButton v-if="canWrite" @click="openCreate">
+                    <i class="fa-solid fa-plus" aria-hidden="true"></i>{{ t('purchase.create') }}
+                </BaseButton>
             </div>
         </div>
 
-        <!-- Loading -->
-        <div v-if="loading" class="flex items-center justify-center py-20">
-            <i class="fas fa-spinner fa-spin text-blue-600 text-2xl"></i>
-        </div>
+        <ListState :loading="loading" :error="error" :empty="!purchaseOrders.length" :filtered="!!filterStatus"
+            icon="fa-file-invoice" :title="t('purchase.empty')" :text="t('purchase.emptyText')"
+            @retry="changePage(currentPage)" @reset="resetFilters">
+            <template #action>
+                <BaseButton v-if="canWrite" @click="openCreate">{{ t('purchase.create') }}</BaseButton>
+            </template>
 
-        <!-- Error -->
-        <div v-else-if="error" class="p-4 bg-red-50 border border-red-200 rounded-lg text-sm text-red-600">
-            {{ error }}
-        </div>
-
-        <!-- Empty -->
-        <div v-else-if="purchaseOrders.length === 0"
-            class="flex flex-col items-center justify-center py-20 text-center">
-            <div class="w-16 h-16 rounded-full bg-blue-50 flex items-center justify-center mb-4">
-                <i class="fas fa-file-invoice text-blue-400 text-2xl"></i>
-            </div>
-            <h3 class="font-semibold text-gray-900 mb-1">No purchase orders yet</h3>
-            <p class="text-sm text-gray-500 mb-4">Create a purchase order to restock your products</p>
-            <button v-if="canWrite" @click="openCreate"
-                class="px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors">
-                Create PO
-            </button>
-        </div>
-
-        <!-- Purchase order table -->
-        <div v-else class="bg-white rounded-xl border border-gray-200 overflow-hidden">
-            <table class="w-full text-sm">
-                <thead class="bg-gray-50 border-b border-gray-200">
-                    <tr>
-                        <th class="text-left px-4 py-3 font-medium text-gray-600">Order</th>
-                        <th class="text-left px-4 py-3 font-medium text-gray-600">Supplier</th>
-                        <th class="text-left px-4 py-3 font-medium text-gray-600">Items</th>
-                        <th class="text-left px-4 py-3 font-medium text-gray-600">Total</th>
-                        <th class="text-left px-4 py-3 font-medium text-gray-600">Expected Delivery</th>
-                        <th class="text-left px-4 py-3 font-medium text-gray-600">Status</th>
-                        <th class="text-left px-4 py-3 font-medium text-gray-600">Actions</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-gray-100">
-                    <tr v-for="order in purchaseOrders" :key="order.id" class="hover:bg-gray-50 transition-colors">
-                        <td class="px-4 py-3">
-                            <p class="font-mono text-xs font-medium text-gray-900">{{ order.orderNumber }}</p>
-                            <p class="text-xs text-gray-400">{{ formatDate(order.createdAt) }}</p>
-                        </td>
-                        <td class="px-4 py-3">
-                            <p class="text-sm font-medium text-gray-900">{{ order.supplier?.name }}</p>
-                            <p v-if="order.supplier?.contactPerson" class="text-xs text-gray-400">
-                                {{ order.supplier.contactPerson }}
-                            </p>
-                        </td>
-                        <td class="px-4 py-3">
-                            <p class="text-sm text-gray-700">{{ order.items?.length }} item(s)</p>
-                            <p class="text-xs text-gray-400 truncate max-w-32">
-                                {{order.items?.map(i => i.name).join(', ')}}
-                            </p>
-                        </td>
-                        <td class="px-4 py-3 font-medium text-gray-900">
-                            {{ formatCurrency(order.totalAmount) }}
-                        </td>
-                        <td class="px-4 py-3 text-gray-500">
-                            {{ order.expectedDeliveryDate ? formatDate(order.expectedDeliveryDate) : '-' }}
-                        </td>
-                        <td class="px-4 py-3">
-                            <span class="text-xs px-2 py-0.5 rounded-full font-medium"
-                                :class="statusBadgeClass(order.status)">
-                                {{ order.status }}
-                            </span>
-                        </td>
-                        <td class="px-4 py-3">
-                            <div class="flex items-center gap-1">
-                                <button @click="openDetail(order)"
-                                    class="p-1.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                                    title="View detail">
-                                    <i class="fas fa-eye text-xs"></i>
-                                </button>
-                                <button v-if="canWrite && order.status !== 'RECEIVED' && order.status !== 'CANCELLED'"
-                                    @click="openStatusModal(order)"
-                                    class="p-1.5 text-gray-400 hover:text-green-600 hover:bg-green-50 rounded-lg transition-colors"
-                                    title="Update status">
-                                    <i class="fas fa-edit text-xs"></i>
-                                </button>
-                            </div>
-                        </td>
-                    </tr>
-                </tbody>
-            </table>
-        </div>
-
-        <!-- Pagination -->
-        <div v-if="totalPurchaseOrders > pageSize"
-            class="flex items-center justify-between mt-4 pt-4 border-t border-gray-200">
-            <p class="text-sm text-gray-500">
-                Showing {{ purchaseOrders.length }} of {{ totalPurchaseOrders }} orders
-            </p>
-            <div class="flex gap-2">
-                <button @click="changePage(currentPage - 1)" :disabled="currentPage === 0"
-                    class="px-3 py-1.5 text-sm text-gray-600 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed">
-                    <i class="fas fa-chevron-left"></i>
-                </button>
-                <button @click="changePage(currentPage + 1)"
-                    :disabled="(currentPage + 1) * pageSize >= totalPurchaseOrders"
-                    class="px-3 py-1.5 text-sm text-gray-600 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed">
-                    <i class="fas fa-chevron-right"></i>
-                </button>
-            </div>
-        </div>
-
-        <!-- Create PO modal -->
-        <Teleport to="body">
-            <div v-if="showFormModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4"
-                @click.self="closeFormModal">
-                <div class="bg-white rounded-xl shadow-xl w-full max-w-2xl p-6 max-h-[90vh] overflow-y-auto">
-                    <h3 class="text-lg font-semibold text-gray-900 mb-4">Create Purchase Order</h3>
-
-                    <div class="space-y-4">
-                        <!-- Supplier -->
-                        <div>
-                            <label class="block text-sm font-medium text-gray-700 mb-1">
-                                Supplier <span class="text-red-500">*</span>
-                            </label>
-                            <select v-model="form.supplierId"
-                                class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
-                                <option value="">Select supplier</option>
-                                <option v-for="supplier in suppliers" :key="supplier.id" :value="supplier.id">
-                                    {{ supplier.name }}
-                                </option>
-                            </select>
-                        </div>
-
-                        <!-- Expected delivery date -->
-                        <div>
-                            <label class="block text-sm font-medium text-gray-700 mb-1">
-                                Expected Delivery Date
-                            </label>
-                            <input v-model="form.expectedDeliveryDate" type="date"
-                                class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" />
-                        </div>
-
-                        <!-- Notes -->
-                        <div>
-                            <label class="block text-sm font-medium text-gray-700 mb-1">Notes</label>
-                            <textarea v-model="form.notes" rows="2" placeholder="Optional notes"
-                                class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"></textarea>
-                        </div>
-
-                        <!-- Items -->
-                        <div>
-                            <div class="flex items-center justify-between mb-2">
-                                <label class="block text-sm font-medium text-gray-700">
-                                    Items <span class="text-red-500">*</span>
-                                </label>
-                                <button @click="addItem" type="button"
-                                    class="text-xs text-blue-600 hover:text-blue-700 font-medium">
-                                    <i class="fas fa-plus mr-1"></i>Add Item
-                                </button>
-                            </div>
-
-                            <div class="space-y-2">
-                                <div v-for="(item, index) in form.items" :key="index"
-                                    class="grid grid-cols-12 gap-2 items-center">
-                                    <!-- Product select -->
-                                    <div class="col-span-5">
-                                        <select v-model="item.productId"
-                                            class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
-                                            <option value="">Select product</option>
-                                            <option v-for="product in products" :key="product.id" :value="product.id">
-                                                {{ product.name }}
-                                            </option>
-                                        </select>
-                                    </div>
-                                    <!-- Quantity -->
-                                    <div class="col-span-3">
-                                        <input v-model.number="item.quantity" type="number" min="1" placeholder="Qty"
-                                            class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" />
-                                    </div>
-                                    <!-- Unit price -->
-                                    <div class="col-span-3">
-                                        <input v-model.number="item.unitPrice" type="number" min="0" placeholder="Price"
-                                            class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" />
-                                    </div>
-                                    <!-- Remove -->
-                                    <div class="col-span-1 flex justify-center">
-                                        <button @click="removeItem(index)" type="button"
-                                            class="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors">
-                                            <i class="fas fa-times text-xs"></i>
-                                        </button>
-                                    </div>
-                                </div>
-
-                                <!-- Column headers -->
-                                <div v-if="form.items.length > 0"
-                                    class="grid grid-cols-12 gap-2 text-xs text-gray-400 px-1">
-                                    <div class="col-span-5">Product</div>
-                                    <div class="col-span-3">Quantity</div>
-                                    <div class="col-span-3">Unit Price</div>
-                                </div>
-                            </div>
-
-                            <!-- Estimated total -->
-                            <div v-if="estimatedTotal > 0"
-                                class="flex justify-between items-center mt-3 pt-3 border-t border-gray-200">
-                                <span class="text-sm text-gray-500">Estimated Total</span>
-                                <span class="text-sm font-semibold text-gray-900">
-                                    {{ formatCurrency(estimatedTotal) }}
-                                </span>
-                            </div>
-                        </div>
-
-                        <div v-if="formError"
-                            class="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-600">
-                            {{ formError }}
-                        </div>
-                    </div>
-
-                    <div class="flex gap-3 mt-5">
-                        <button @click="closeFormModal"
-                            class="flex-1 px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors">
-                            Cancel
-                        </button>
-                        <button @click="handleSubmit" :disabled="formLoading"
-                            class="flex-1 px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors disabled:opacity-50">
-                            <span v-if="formLoading">
-                                <i class="fas fa-spinner animate-spin mr-1"></i>Creating...
-                            </span>
-                            <span v-else>Create Purchase Order</span>
-                        </button>
-                    </div>
-                </div>
-            </div>
-        </Teleport>
-
-        <!-- Detail modal -->
-        <Teleport to="body">
-            <div v-if="showDetailModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4"
-                @click.self="showDetailModal = false">
-                <div class="bg-white rounded-xl shadow-xl w-full max-w-lg p-6 max-h-[90vh] overflow-y-auto">
-                    <h3 class="text-lg font-semibold text-gray-900 mb-1">Purchase Order Detail</h3>
-                    <p class="text-xs text-gray-400 font-mono mb-4">{{ selectedOrder?.orderNumber }}</p>
-
-                    <div class="space-y-3 text-sm mb-4">
-                        <div class="flex justify-between">
-                            <span class="text-gray-500">Status</span>
-                            <span class="px-2 py-0.5 rounded-full text-xs font-medium"
-                                :class="statusBadgeClass(selectedOrder?.status)">
-                                {{ selectedOrder?.status }}
-                            </span>
-                        </div>
-                        <div class="flex justify-between">
-                            <span class="text-gray-500">Supplier</span>
-                            <span class="font-medium text-gray-900">{{ selectedOrder?.supplier?.name }}</span>
-                        </div>
-                        <div v-if="selectedOrder?.supplier?.contactPerson" class="flex justify-between">
-                            <span class="text-gray-500">Contact</span>
-                            <span class="font-medium text-gray-900">
-                                {{ selectedOrder.supplier.contactPerson }}
-                            </span>
-                        </div>
-                        <div v-if="selectedOrder?.expectedDeliveryDate" class="flex justify-between">
-                            <span class="text-gray-500">Expected Delivery</span>
-                            <span class="font-medium text-gray-900">
-                                {{ formatDate(selectedOrder.expectedDeliveryDate) }}
-                            </span>
-                        </div>
-                        <div v-if="selectedOrder?.notes" class="flex flex-col gap-1">
-                            <span class="text-gray-500">Notes</span>
-                            <span class="font-medium text-gray-900">{{ selectedOrder.notes }}</span>
-                        </div>
-                    </div>
-
-                    <!-- Items -->
-                    <div class="border-t border-gray-200 pt-4 mb-4">
-                        <p class="text-sm font-medium text-gray-700 mb-3">Items</p>
-                        <div class="space-y-2">
-                            <div v-for="item in selectedOrder?.items" :key="item.id"
-                                class="flex items-center justify-between">
+            <div class="overflow-x-auto rounded-xl border border-line bg-card">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>{{ t('purchase.number') }}</th>
+                            <th>{{ t('purchase.supplier') }}</th>
+                            <th>{{ t('common.items') }}</th>
+                            <th>{{ t('common.total') }}</th>
+                            <th>{{ t('purchase.expected') }}</th>
+                            <th>{{ t('common.status') }}</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr v-for="order in purchaseOrders" :key="order.id">
+                            <td>
+                                <p class="font-medium md:whitespace-nowrap">{{ order.orderNumber }}</p>
+                                <p class="text-xs text-muted">{{ formatDate(order.createdAt) }}</p>
+                            </td>
+                            <td :data-label="t('purchase.supplier')">
                                 <div>
-                                    <p class="text-sm font-medium text-gray-900">{{ item.name }}</p>
-                                    <p class="text-xs text-gray-400 font-mono">{{ item.sku }}</p>
-                                    <p class="text-xs text-gray-400">
-                                        {{ item.quantity }} x {{ formatCurrency(item.unitPrice) }}
+                                    <p>{{ order.supplier?.name }}</p>
+                                    <p v-if="order.supplier?.contactPerson" class="text-xs text-muted">
+                                        {{ order.supplier.contactPerson }}
                                     </p>
                                 </div>
-                                <p class="text-sm font-semibold text-gray-900">
-                                    {{ formatCurrency(item.subtotal) }}
-                                </p>
-                            </div>
-                        </div>
-                    </div>
+                            </td>
+                            <td :data-label="t('common.items')">
+                                <div class="min-w-0">
+                                    <p>{{ t('common.itemCount', { count: order.items?.length ?? 0 }) }}</p>
+                                    <p class="truncate text-xs text-muted md:max-w-40">
+                                        {{ order.items?.map(i => i.name).join(', ') }}
+                                    </p>
+                                </div>
+                            </td>
+                            <td :data-label="t('common.total')" class="font-medium md:whitespace-nowrap">
+                                {{ formatCurrency(order.totalAmount) }}
+                            </td>
+                            <td :data-label="t('purchase.expected')">
+                                {{ order.expectedDeliveryDate ? formatDate(order.expectedDeliveryDate) : '-' }}
+                            </td>
+                            <td :data-label="t('common.status')"><StatusLabel :status="order.status" /></td>
+                            <td class="whitespace-nowrap md:text-right">
+                                <button type="button" class="icon-button" :title="t('common.viewDetail')"
+                                    @click="openDetail(order)">
+                                    <i class="fa-solid fa-eye" aria-hidden="true"></i>
+                                </button>
+                                <button v-if="canWrite && order.status !== 'RECEIVED' && order.status !== 'CANCELLED'"
+                                    type="button" class="icon-button" :title="t('common.updateStatus')"
+                                    @click="openStatusModal(order)">
+                                    <i class="fa-solid fa-pen" aria-hidden="true"></i>
+                                </button>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <PaginationBar :page="currentPage" :size="pageSize" :total="totalPurchaseOrders" @change="changePage" />
+        </ListState>
 
-                    <div class="flex justify-between border-t border-gray-200 pt-3 mb-5">
-                        <span class="font-semibold text-gray-900">Total</span>
-                        <span class="font-bold text-blue-600">
-                            {{ formatCurrency(selectedOrder?.totalAmount) }}
-                        </span>
-                    </div>
-
-                    <button @click="showDetailModal = false"
-                        class="w-full px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors">
-                        Close
-                    </button>
+        <BaseModal v-model="showFormModal" size="lg" :title="t('purchase.createTitle')"
+            :submit-label="missing.length ? null : t('purchase.createConfirm')" :loading="formLoading" :error="formError"
+            @submit="handleSubmit">
+            <div v-if="missing.length" class="space-y-5">
+                <div v-for="item in missing" :key="item.text">
+                    <p class="font-medium">{{ t(item.text) }}</p>
+                    <p v-if="!item.canAdd" class="mt-1 text-muted">{{ t('purchase.askAdmin') }}</p>
+                    <RouterLink v-else :to="item.to" class="mt-1 inline-block font-semibold text-brand hover:underline">
+                        {{ t(item.link) }}
+                    </RouterLink>
                 </div>
             </div>
-        </Teleport>
-
-        <!-- Update status modal -->
-        <Teleport to="body">
-            <div v-if="showStatusModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4"
-                @click.self="showStatusModal = false">
-                <div class="bg-white rounded-xl shadow-xl w-full max-w-sm p-6">
-                    <h3 class="text-lg font-semibold text-gray-900 mb-1">Update Status</h3>
-                    <p class="text-xs text-gray-400 font-mono mb-4">{{ selectedOrder?.orderNumber }}</p>
-
-                    <div class="space-y-4">
-                        <div>
-                            <label class="block text-sm font-medium text-gray-700 mb-1">New Status</label>
-                            <select v-model="newStatus"
-                                class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
-                                <option v-for="status in availableStatuses" :key="status" :value="status">
-                                    {{ status }}
-                                </option>
-                            </select>
-                        </div>
-
-                        <div v-if="newStatus === 'RECEIVED'"
-                            class="p-3 bg-green-50 border border-green-200 rounded-lg text-sm text-green-700">
-                            <i class="fas fa-info-circle mr-1"></i>
-                            Stock will be automatically added when status is set to RECEIVED.
-                        </div>
-
-                        <div v-if="statusError"
-                            class="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-600">
-                            {{ statusError }}
-                        </div>
-                    </div>
-
-                    <div class="flex gap-3 mt-5">
-                        <button @click="showStatusModal = false"
-                            class="flex-1 px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors">
-                            Cancel
-                        </button>
-                        <button @click="handleUpdateStatus" :disabled="statusLoading"
-                            class="flex-1 px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors disabled:opacity-50">
-                            <span v-if="statusLoading">
-                                <i class="fas fa-spinner animate-spin mr-1"></i>
-                            </span>
-                            <span v-else>Update</span>
-                        </button>
-                    </div>
+            <div v-else class="space-y-4">
+                <div class="grid gap-4 sm:grid-cols-2">
+                    <label class="block">
+                        <span class="form-label">{{ t('purchase.supplier') }} <span class="text-danger">*</span></span>
+                        <select v-model="form.supplierId" class="form-field">
+                            <option value="">{{ t(optionsLoaded ? 'purchase.chooseSupplier' : 'common.loading') }}</option>
+                            <option v-for="supplier in suppliers" :key="supplier.id" :value="supplier.id">
+                                {{ supplier.name }}
+                            </option>
+                        </select>
+                    </label>
+                    <label class="block">
+                        <span class="form-label">{{ t('purchase.expected') }}</span>
+                        <input v-model="form.expectedDeliveryDate" type="date" class="form-field" />
+                    </label>
                 </div>
-            </div>
-        </Teleport>
+                <label class="block">
+                    <span class="form-label">{{ t('common.notes') }}</span>
+                    <textarea v-model="form.notes" rows="2" class="form-field"
+                        :placeholder="t('common.notesHint')"></textarea>
+                </label>
 
+                <fieldset>
+                    <legend class="form-label">{{ t('common.items') }} <span class="text-danger">*</span></legend>
+                    <div v-for="(item, index) in form.items" :key="index"
+                        class="mb-3 grid grid-cols-[4.5rem_1fr_auto] gap-2 max-sm:border-b max-sm:border-line/60 max-sm:pb-3 sm:grid-cols-[1fr_5.5rem_9rem_auto]">
+                        <select v-model="item.productId" class="form-field max-sm:col-span-3"
+                            :aria-label="t('purchase.product')">
+                            <option value="">{{ t(optionsLoaded ? 'purchase.chooseProduct' : 'common.loading') }}</option>
+                            <option v-for="product in products" :key="product.id" :value="product.id">
+                                {{ product.name }}
+                            </option>
+                        </select>
+                        <input v-model.number="item.quantity" type="number" min="1" class="form-field"
+                            :placeholder="t('purchase.quantity')" :aria-label="t('purchase.quantity')" />
+                        <input v-model.number="item.unitPrice" type="number" min="0" class="form-field"
+                            :placeholder="t('purchase.unitPrice')" :aria-label="t('purchase.unitPrice')" />
+                        <button type="button" class="icon-button self-center hover:text-danger"
+                            :title="t('purchase.removeItem', { number: index + 1 })" :disabled="form.items.length === 1"
+                            @click="removeItem(index)">
+                            <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                    <BaseButton variant="outline" size="sm" @click="addItem">
+                        <i class="fa-solid fa-plus" aria-hidden="true"></i>{{ t('purchase.addItem') }}
+                    </BaseButton>
+                </fieldset>
+
+                <p v-if="estimatedTotal > 0" class="flex justify-between border-t border-line/60 pt-3 font-semibold">
+                    <span>{{ t('purchase.estimate') }}</span>
+                    <span>{{ formatCurrency(estimatedTotal) }}</span>
+                </p>
+            </div>
+        </BaseModal>
+
+        <BaseModal v-model="showDetailModal" :title="t('purchase.detail')" :subtitle="selectedOrder?.orderNumber">
+            <dl class="space-y-3 [&>div]:flex [&>div]:justify-between [&>div]:gap-4 [&_dd]:text-right [&_dd]:font-medium [&_dd]:wrap-anywhere [&_dt]:shrink-0 [&_dt]:text-muted">
+                <div>
+                    <dt>{{ t('common.status') }}</dt>
+                    <dd><StatusLabel :status="selectedOrder?.status" /></dd>
+                </div>
+                <div>
+                    <dt>{{ t('purchase.supplier') }}</dt>
+                    <dd>{{ selectedOrder?.supplier?.name }}</dd>
+                </div>
+                <div v-if="selectedOrder?.supplier?.contactPerson">
+                    <dt>{{ t('purchase.contact') }}</dt>
+                    <dd>{{ selectedOrder.supplier.contactPerson }}</dd>
+                </div>
+                <div v-if="selectedOrder?.expectedDeliveryDate">
+                    <dt>{{ t('purchase.expected') }}</dt>
+                    <dd>{{ formatDate(selectedOrder.expectedDeliveryDate) }}</dd>
+                </div>
+                <div v-if="selectedOrder?.notes">
+                    <dt>{{ t('common.notes') }}</dt>
+                    <dd>{{ selectedOrder.notes }}</dd>
+                </div>
+            </dl>
+            <ul class="mt-5 space-y-3 border-t border-line/60 pt-4" :aria-label="t('common.items')">
+                <li v-for="item in selectedOrder?.items" :key="item.id" class="flex justify-between gap-3">
+                    <div class="min-w-0">
+                        <p class="font-medium wrap-anywhere">{{ item.name }}</p>
+                        <p class="text-xs text-muted">
+                            {{ item.sku }}, {{ item.quantity }} x {{ formatCurrency(item.unitPrice) }}
+                        </p>
+                    </div>
+                    <p class="shrink-0 font-medium">{{ formatCurrency(item.subtotal) }}</p>
+                </li>
+            </ul>
+            <p class="mt-4 flex justify-between border-t border-line/60 pt-3 text-base font-semibold">
+                <span>{{ t('common.total') }}</span>
+                <span>{{ formatCurrency(selectedOrder?.totalAmount) }}</span>
+            </p>
+        </BaseModal>
+
+        <BaseModal v-model="showStatusModal" size="sm" :title="t('common.updateStatus')"
+            :subtitle="selectedOrder?.orderNumber" :submit-label="t('common.update')"
+            :submit-variant="newStatus === 'CANCELLED' ? 'danger' : 'primary'" :loading="statusLoading"
+            :error="statusError" @submit="handleUpdateStatus">
+            <label class="block">
+                <span class="form-label">{{ t('common.newStatus') }}</span>
+                <select v-model="newStatus" class="form-field">
+                    <option v-for="status in availableStatuses" :key="status" :value="status">
+                        {{ t(`status.${status}`) }}
+                    </option>
+                </select>
+            </label>
+            <p v-if="newStatus === 'RECEIVED'" class="mt-3 text-muted">{{ t('purchase.receivedNote') }}</p>
+            <p v-if="newStatus === 'CANCELLED'" class="mt-3 text-muted">{{ t('purchase.cancelNote') }}</p>
+        </BaseModal>
     </DashboardLayout>
 </template>
 
@@ -385,13 +214,21 @@ import { ref, computed, onMounted } from 'vue';
 import { useRoute } from 'vue-router';
 import { storeToRefs } from 'pinia';
 import DashboardLayout from '../../layouts/DashboardLayout.vue';
+import BaseButton from '../../components/common/BaseButton.vue';
+import BaseModal from '../../components/common/BaseModal.vue';
+import ListState from '../../components/common/ListState.vue';
+import PaginationBar from '../../components/common/PaginationBar.vue';
+import StatusLabel from '../../components/common/StatusLabel.vue';
 import { storeService } from '../../services/storeService';
 import { supplierService } from '../../services/supplierService';
 import { useSupplierStore } from '../../stores/supplierStore';
 import { useStoreStore } from '../../stores/storeStore';
 import { useAuthStore } from '../../stores/auth';
-import { ROLES } from '../../utils/constants';
+import { ROLES, ROUTE_NAMES } from '../../utils/constants';
 import { formatCurrency, formatDate } from '../../utils/helper';
+import { t, tServer } from '../../i18n';
+
+const STATUSES = ['PENDING', 'CONFIRMED', 'RECEIVED', 'CANCELLED'];
 
 const route = useRoute();
 const supplierStore = useSupplierStore();
@@ -410,16 +247,6 @@ const canWrite = computed(() =>
     [ROLES.OWNER, ROLES.ADMIN, ROLES.MANAGER].includes(userRole.value)
 );
 
-const statusBadgeClass = (status) => {
-    const map = {
-        PENDING: 'bg-yellow-100 text-yellow-700',
-        CONFIRMED: 'bg-blue-100 text-blue-700',
-        RECEIVED: 'bg-green-100 text-green-700',
-        CANCELLED: 'bg-red-100 text-red-700',
-    };
-    return map[status] || 'bg-gray-100 text-gray-600';
-};
-
 const fetchWithFilters = () => {
     currentPage.value = 0;
     supplierStore.fetchPurchaseOrders(storeId.value, {
@@ -427,6 +254,11 @@ const fetchWithFilters = () => {
         page: 0,
         size: pageSize.value,
     });
+};
+
+const resetFilters = () => {
+    filterStatus.value = '';
+    fetchWithFilters();
 };
 
 const changePage = (page) => {
@@ -453,6 +285,23 @@ const defaultForm = () => ({
 const form = ref(defaultForm());
 const suppliers = ref([]);
 const products = ref([]);
+const optionsLoaded = ref(false);
+
+// Without a supplier and a product there is nothing to choose in the form
+const missing = computed(() => {
+    if (!optionsLoaded.value) return [];
+    const page = (key) => ({
+        name: ROUTE_NAMES[`${userRole.value === ROLES.OWNER ? '' : 'EMPLOYEE_'}STORE_${key}`],
+        params: { storeId: storeId.value },
+    });
+    return [
+        !suppliers.value.length && {
+            // A MANAGER can see the suppliers but not add one
+            text: 'purchase.noSupplier', link: 'supplier.add', to: page('SUPPLIER'), canAdd: userRole.value !== ROLES.MANAGER,
+        },
+        !products.value.length && { text: 'purchase.noProduct', link: 'product.add', to: page('PRODUCTS'), canAdd: true },
+    ].filter(Boolean);
+});
 
 // shortcut: loads every page, use a search field when stores have thousands of products
 const loadAll = async (fetchPage) => {
@@ -486,14 +335,16 @@ const removeItem = (index) => {
 const openCreate = async () => {
     form.value = defaultForm();
     formError.value = null;
+    optionsLoaded.value = false;
     showFormModal.value = true;
     try {
         [suppliers.value, products.value] = await Promise.all([
             loadAll(supplierService.listSuppliers),
             loadAll(storeService.getInternalProducts),
         ]);
+        optionsLoaded.value = true;
     } catch (err) {
-        formError.value = err.response?.data?.message || 'Failed to load suppliers and products';
+        formError.value = tServer(err.response?.data?.message) ?? t('purchase.loadFailed');
     }
 };
 
@@ -506,11 +357,11 @@ const handleSubmit = async () => {
     formError.value = null;
 
     if (!form.value.supplierId) {
-        formError.value = 'Please select a supplier';
+        formError.value = t('purchase.supplierRequired');
         return;
     }
-    if (form.value.items.some(i => !i.productId || !i.quantity || !i.unitPrice)) {
-        formError.value = 'Please fill in all item fields';
+    if (form.value.items.some(i => !i.productId || !Number.isInteger(i.quantity) || i.quantity < 1 || !(i.unitPrice > 0))) {
+        formError.value = t('purchase.itemsRequired');
         return;
     }
 
@@ -530,7 +381,7 @@ const handleSubmit = async () => {
         closeFormModal();
         fetchWithFilters();
     } catch (err) {
-        formError.value = err.response?.data?.message || 'Failed to create purchase order';
+        formError.value = tServer(err.response?.data?.message) ?? t('purchase.saveFailed');
     } finally {
         formLoading.value = false;
     }
@@ -577,9 +428,11 @@ const handleUpdateStatus = async () => {
             { status: newStatus.value }
         );
         showStatusModal.value = false;
-        fetchWithFilters();
+        // With a filter the purchase leaves this list. It was the last one of the page: show the page before it
+        const pageIsEmpty = filterStatus.value && purchaseOrders.value.length === 1;
+        changePage(pageIsEmpty ? Math.max(0, currentPage.value - 1) : currentPage.value);
     } catch (err) {
-        statusError.value = err.response?.data?.message || 'Failed to update status';
+        statusError.value = tServer(err.response?.data?.message) ?? t('common.updateFailed');
     } finally {
         statusLoading.value = false;
     }
