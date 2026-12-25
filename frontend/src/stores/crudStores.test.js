@@ -162,7 +162,8 @@ describe.each(Object.entries(stores))("%s", (_, { use, service, list, create, up
 
       expect(store[listState]).toEqual([old(), other()]);
       expect(store[totalState]).toBe(2);
-      expect(store.error).toBe("Rejected by server");
+      // `error` replaces the whole list on the page, so only a failed load may set it
+      expect(store.error).toBeNull();
       expect(store.loading).toBe(false);
     },
   );
@@ -176,6 +177,39 @@ describe.each(Object.entries(stores))("%s", (_, { use, service, list, create, up
 
     expect(store.error).toBeNull();
     expect(store[listState]).toHaveLength(2);
+  });
+});
+
+describe("createOrder idempotency key", () => {
+  const order = (quantity) => ({ storeId: "s1", items: [{ productId: "p1", quantity }] });
+  const sentKeys = () => orderService.createOrder.mock.calls.map(([data]) => data.idempotencyKey);
+  let store;
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    setActivePinia(createPinia());
+    store = useOrderStore();
+  });
+
+  it("is the same when the same order is retried after a failure", async () => {
+    orderService.createOrder.mockRejectedValueOnce(failure).mockResolvedValue({ data: saved });
+
+    await expect(store.createOrder(order(1))).rejects.toBe(failure);
+    await store.createOrder(order(1));
+
+    const [first, second] = sentKeys();
+    expect(first).toMatch(/^[0-9a-f-]{36}$/);
+    expect(second).toBe(first);
+  });
+
+  it("is new for a changed order and for the same order after a success", async () => {
+    orderService.createOrder.mockRejectedValueOnce(failure).mockResolvedValue({ data: saved });
+
+    await expect(store.createOrder(order(1))).rejects.toBe(failure);
+    await store.createOrder(order(2));
+    await store.createOrder(order(2));
+
+    expect(new Set(sentKeys()).size).toBe(3);
   });
 });
 
@@ -288,20 +322,20 @@ describe("storeStore, other actions", () => {
     expect(store.error).toBe("Rejected by server");
   });
 
-  it("fetchInternalProducts counts only products below the minimum stock", async () => {
-    storeService.getInternalProducts.mockResolvedValue({
-      data: {
-        content: [
-          { id: "1", stockQuantity: 2, minStockLevel: 5 },
-          { id: "2", stockQuantity: 5, minStockLevel: 5 },
-          { id: "3", stockQuantity: 9, minStockLevel: 5 },
-        ],
-        totalElements: 3,
-      },
-    });
+  it("fetchLowStockCount stores the count of the whole store", async () => {
+    storeService.getLowStockCount.mockResolvedValue({ data: 12 });
 
-    await store.fetchInternalProducts("s1");
+    await store.fetchLowStockCount("s1");
 
-    expect(store.lowStockProducts).toBe(1);
+    expect(store.lowStockProducts).toBe(12);
+  });
+
+  it("fetchLowStockCount sets the error on failure", async () => {
+    storeService.getLowStockCount.mockRejectedValue(failure);
+
+    await store.fetchLowStockCount("s1");
+
+    expect(store.lowStockProducts).toBe(0);
+    expect(store.error).toBe("Rejected by server");
   });
 });

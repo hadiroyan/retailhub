@@ -218,6 +218,18 @@ public class ProductRepositoryTest {
         assertEquals(0, productRepository.countByStore(UUID.randomUUID(), null, null));
     }
 
+    @Test
+    @TestTransaction
+    void should_count_only_products_of_the_store_below_the_minimum_stock() {
+        Store store = createStore();
+        createProduct(store, null, "SKU-001", "Low", BigDecimal.TEN).stockQuantity = 9;
+        createProduct(store, null, "SKU-002", "At minimum", BigDecimal.TEN).stockQuantity = 10;
+        createProduct(createStore(), null, "SKU-003", "Low in another store", BigDecimal.TEN).stockQuantity = 0;
+
+        assertEquals(1, productRepository.countLowStock(store.id));
+        assertEquals(0, productRepository.countLowStock(UUID.randomUUID()));
+    }
+
     // findPublicByStore, countPublicByStore and findPublicByStoreAndSku
     @Test
     @TestTransaction

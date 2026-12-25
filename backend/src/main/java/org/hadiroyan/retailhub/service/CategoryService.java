@@ -81,8 +81,8 @@ public class CategoryService {
                 storeId, page, size);
         findStoreOrThrow(storeId);
 
-        List<Category> roots = categoryRepository.findRootsByStore(storeId);
-        long total = categoryRepository.countByStore(storeId);
+        List<Category> roots = categoryRepository.findRootsByStore(storeId, page, size);
+        long total = categoryRepository.countRootsByStore(storeId);
 
         List<UUID> rootIds = roots.stream().map(c -> c.id).toList();
 
@@ -135,6 +135,7 @@ public class CategoryService {
             validateSameStore(parent, storeId);
             validateRootCategory(parent);
             validateNotSelf(category, parent);
+            validateNoChildren(category);
         }
 
         category.name = request.name;
@@ -201,6 +202,13 @@ public class CategoryService {
         if (category.id.equals(parent.id)) {
             LOG.warnf("action=CATEGORY_SELF_PARENT categoryId=%s", category.id);
             throw new BadRequestException("Category cannot be its own parent");
+        }
+    }
+
+    private void validateNoChildren(Category category) {
+        if (!categoryRepository.findChildrenByParent(category.id).isEmpty()) {
+            LOG.warnf("action=CATEGORY_HAS_CHILDREN categoryId=%s", category.id);
+            throw new BadRequestException("A category with subcategories cannot become a subcategory");
         }
     }
 

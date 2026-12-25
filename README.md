@@ -202,6 +202,15 @@ Additional documentation is available in the `docs` directory:
 - Default development users are seeded via migration scripts.
 - This project is intended for learning, experimentation, and portfolio demonstration.
 
+## Production
+
+The `prod` profile has no defaults for `DB_PASSWORD`, `COOKIE_DOMAIN`, `FRONTEND_URL` and the
+mail settings, so set them first (see `backend/.env.example`). Without `FRONTEND_URL` the browser
+requests of a frontend on another address are refused.
+
+The login cookie is only sent over HTTPS. Redis is required: login and every request with a login
+cookie fail while it is down.
+
 ## Contributing
 
 This project is actively developed as part of my portfolio. Bug reports, suggestions, and feedback are always welcome. Feel free to open an issue.

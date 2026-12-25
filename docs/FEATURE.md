@@ -19,6 +19,7 @@ This document describes the current development status of RetailHub.
 - OTP-based email verification (6-digit code, 10-minute expiry)
 - OTP sent automatically on registration (customer & owner) and on employee creation
 - Resend OTP with rate limiting (max 5 requests/hour)
+- Max 5 verification attempts per OTP, then a new OTP is required
 - Unverified users are still allowed to log in (not blocked)
 - Inline verification form on the Profile page with a warning banner for unverified accounts
 - Email delivery via Quarkus Mailer + Mailpit (dev) / SMTP (prod)
@@ -36,6 +37,8 @@ This document describes the current development status of RetailHub.
 - JWT signed using RSA-256
 - HttpOnly cookies (XSS protection)
 - SameSite=Strict (basic CSRF protection)
+- Login locked for 15 minutes after 10 failed attempts per email
+- Logout and password change revoke the JWT (kept in Redis until it expires)
 
 ### 5. Store Management
 
@@ -59,7 +62,7 @@ This document describes the current development status of RetailHub.
 
 ### 8. Sales & Orders
 
-- Customer checkout and order placement
+- Customer checkout and order placement, refused above the available stock
 - Order status flow: `PENDING → PROCESSING → SHIPPED → DELIVERED`
 - Order cancellation from `PENDING` or `PROCESSING` (with automatic stock return)
 - Order tracking for customers

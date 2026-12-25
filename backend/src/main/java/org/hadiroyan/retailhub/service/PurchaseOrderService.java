@@ -26,6 +26,7 @@ import org.hadiroyan.retailhub.repository.PurchaseOrderRepository;
 import org.hadiroyan.retailhub.repository.StoreRepository;
 import org.hadiroyan.retailhub.repository.SupplierRepository;
 import org.hadiroyan.retailhub.repository.UserRoleRepository;
+import org.hadiroyan.retailhub.utils.ValidationUtils;
 import org.jboss.logging.Logger;
 
 import io.quarkus.security.ForbiddenException;
@@ -102,6 +103,7 @@ public class PurchaseOrderService {
             total = total.add(item.subtotal);
         }
 
+        ValidationUtils.validateOrderTotal(total);
         order.totalAmount = total;
 
         LOG.infof("action=CREATE_PO_SUCCESS userId=%s storeId=%s orderId=%s orderNumber=%s total=%s",
@@ -152,7 +154,8 @@ public class PurchaseOrderService {
         findStoreOrThrow(storeId);
         checkWritePermission(userId, storeId);
 
-        PurchaseOrder order = findPurchaseOrderOrThrow(orderId, storeId);
+        PurchaseOrder order = purchaseOrderRepository.findByIdAndStoreForUpdate(orderId, storeId)
+                .orElseThrow(() -> purchaseOrderNotFound(orderId, storeId));
 
         PurchaseOrderStatus currentStatus = PurchaseOrderStatus.valueOf(order.status);
         PurchaseOrderStatus newStatus = PurchaseOrderStatus.valueOf(request.status);
@@ -200,6 +203,7 @@ public class PurchaseOrderService {
     }
 
     private void addStock(PurchaseOrder order) {
+        productRepository.lockByPurchaseOrder(order.id);
         for (PurchaseOrderItem item : order.items) {
             item.product.stockQuantity += item.quantity;
             LOG.debugf("action=STOCK_ADDED productId=%s quantity=%d newStock=%d",
@@ -251,9 +255,11 @@ public class PurchaseOrderService {
 
     private PurchaseOrder findPurchaseOrderOrThrow(UUID orderId, UUID storeId) {
         return purchaseOrderRepository.findByIdAndStore(orderId, storeId)
-                .orElseThrow(() -> {
-                    LOG.warnf("action=PURCHASE_ORDER_NOT_FOUND orderId=%s storeId=%s", orderId, storeId);
-                    return new NotFoundException("Purchase order not found");
-                });
+                .orElseThrow(() -> purchaseOrderNotFound(orderId, storeId));
+    }
+
+    private NotFoundException purchaseOrderNotFound(UUID orderId, UUID storeId) {
+        LOG.warnf("action=PURCHASE_ORDER_NOT_FOUND orderId=%s storeId=%s", orderId, storeId);
+        return new NotFoundException("Purchase order not found");
     }
 }

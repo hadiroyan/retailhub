@@ -16,6 +16,8 @@ import jakarta.annotation.security.PermitAll;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.DefaultValue;
@@ -64,8 +66,8 @@ public class ProductResource {
             @QueryParam("name") String name,
             @QueryParam("categoryId") UUID categoryId,
             @QueryParam("sortByPrice") String sortByPrice,
-            @QueryParam("page") @DefaultValue("0") int page,
-            @QueryParam("size") @DefaultValue("10") int size) {
+            @QueryParam("page") @DefaultValue("0") @Min(0) @Max(1_000_000) int page,
+            @QueryParam("size") @DefaultValue("10") @Min(1) @Max(100) int size) {
 
         LOG.debugf("action=LIST_PRODUCTS_REQUEST storeId=%s name=%s categoryId=%s page=%d size=%d",
                 storeId, name, categoryId, page, size);
@@ -84,8 +86,8 @@ public class ProductResource {
             @QueryParam("name") String name,
             @QueryParam("categoryId") UUID categoryId,
             @QueryParam("sortByPrice") String sortByPrice,
-            @QueryParam("page") @DefaultValue("0") int page,
-            @QueryParam("size") @DefaultValue("10") int size) {
+            @QueryParam("page") @DefaultValue("0") @Min(0) @Max(1_000_000) int page,
+            @QueryParam("size") @DefaultValue("10") @Min(1) @Max(100) int size) {
 
         UUID userId = currentUser.getUserId();
         LOG.debugf("action=LIST_PRODUCTS_INTERNAL_REQUEST storeId=%s name=%s categoryId=%s page=%d size=%d",
@@ -94,6 +96,14 @@ public class ProductResource {
         PagedResponse<ProductDetailResponse> result = productService.listProductsInternal(
                 storeId, userId, name, categoryId, sortByPrice, page, size);
         return Response.ok(ApiResponse.success("Products retrieved successfully", result)).build();
+    }
+
+    @GET
+    @Path("/internal/low-stock-count")
+    @RolesAllowed({ "OWNER", "ADMIN", "MANAGER", "STAFF" })
+    public Response countLowStock(@PathParam("storeId") UUID storeId) {
+        long count = productService.countLowStock(storeId, currentUser.getUserId());
+        return Response.ok(ApiResponse.success("Low stock products counted successfully", count)).build();
     }
 
     @GET

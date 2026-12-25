@@ -199,7 +199,7 @@
 
         <!-- Cancel confirm modal -->
         <DeleteConfirmModal v-model="showCancelModal" :title="`Cancel Order ${selectedOrder?.orderNumber}?`"
-            description="This order will be cancelled. This action cannot be undone." :loading="cancelLoading"
+            description="This order will be cancelled. This action cannot be undone." :loading="cancelLoading" :error="cancelError"
             @confirm="handleCancel" />
 
     </CustomerLayout>
@@ -225,6 +225,7 @@ const currentPage = ref(0);
 const showDetailModal = ref(false);
 const showCancelModal = ref(false);
 const cancelLoading = ref(false);
+const cancelError = ref(null);
 const selectedOrder = ref(null);
 
 const statusBadgeClass = (status) => {
@@ -245,16 +246,18 @@ const openDetail = (order) => {
 
 const openCancelModal = (order) => {
     selectedOrder.value = order;
+    cancelError.value = null;
     showCancelModal.value = true;
 };
 
 const handleCancel = async () => {
     cancelLoading.value = true;
+    cancelError.value = null;
     try {
         await orderStore.cancelOrder(selectedOrder.value.id);
         showCancelModal.value = false;
-    } catch {
-        // error handled in store
+    } catch (err) {
+        cancelError.value = err.response?.data?.message || 'Failed to cancel order';
     } finally {
         cancelLoading.value = false;
     }

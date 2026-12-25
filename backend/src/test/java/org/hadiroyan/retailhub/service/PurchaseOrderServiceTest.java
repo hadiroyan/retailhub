@@ -199,7 +199,7 @@ public class PurchaseOrderServiceTest {
 
         when(storeRepository.findByIdOptional(storeId)).thenReturn(Optional.of(mockStore));
         when(userRoleRepository.userHasAnyRoleInStore(eq(userId), any(), eq(storeId))).thenReturn(true);
-        when(purchaseOrderRepository.findByIdAndStore(orderId, storeId)).thenReturn(Optional.of(mockOrder));
+        when(purchaseOrderRepository.findByIdAndStoreForUpdate(orderId, storeId)).thenReturn(Optional.of(mockOrder));
         when(purchaseOrderMapper.toResponse(mockOrder)).thenReturn(mockResponse);
 
         purchaseOrderService.updateStatus(storeId, orderId, userId, request);
@@ -219,7 +219,7 @@ public class PurchaseOrderServiceTest {
 
         when(storeRepository.findByIdOptional(storeId)).thenReturn(Optional.of(mockStore));
         when(userRoleRepository.userHasAnyRoleInStore(eq(userId), any(), eq(storeId))).thenReturn(true);
-        when(purchaseOrderRepository.findByIdAndStore(orderId, storeId)).thenReturn(Optional.of(mockOrder));
+        when(purchaseOrderRepository.findByIdAndStoreForUpdate(orderId, storeId)).thenReturn(Optional.of(mockOrder));
         when(purchaseOrderMapper.toResponse(mockOrder)).thenReturn(mockResponse);
 
         purchaseOrderService.updateStatus(storeId, orderId, userId, request);
@@ -236,7 +236,7 @@ public class PurchaseOrderServiceTest {
 
         when(storeRepository.findByIdOptional(storeId)).thenReturn(Optional.of(mockStore));
         when(userRoleRepository.userHasAnyRoleInStore(eq(userId), any(), eq(storeId))).thenReturn(true);
-        when(purchaseOrderRepository.findByIdAndStore(orderId, storeId)).thenReturn(Optional.of(mockOrder));
+        when(purchaseOrderRepository.findByIdAndStoreForUpdate(orderId, storeId)).thenReturn(Optional.of(mockOrder));
 
         assertThrows(BadRequestException.class,
                 () -> purchaseOrderService.updateStatus(storeId, orderId, userId, request));
@@ -253,7 +253,7 @@ public class PurchaseOrderServiceTest {
 
         when(storeRepository.findByIdOptional(storeId)).thenReturn(Optional.of(mockStore));
         when(userRoleRepository.userHasAnyRoleInStore(eq(userId), any(), eq(storeId))).thenReturn(true);
-        when(purchaseOrderRepository.findByIdAndStore(orderId, storeId)).thenReturn(Optional.of(mockOrder));
+        when(purchaseOrderRepository.findByIdAndStoreForUpdate(orderId, storeId)).thenReturn(Optional.of(mockOrder));
 
         assertThrows(BadRequestException.class,
                 () -> purchaseOrderService.updateStatus(storeId, orderId, userId, request));

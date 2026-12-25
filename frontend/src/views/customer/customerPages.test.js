@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises } from "@vue/test-utils";
 import { api, router } from "../../test/mocks";
 import {
-  allowStrayQuote, answerGet, click, field, findButtons, loginAs, mountPage, ok, pageOf, rejection,
+  answerGet, click, field, findButtons, loginAs, mountPage, ok, pageOf, rejection,
   resetPage, textOf,
 } from "../../test/page";
 import { useCartStore } from "../../stores/cartStore";
@@ -87,9 +87,14 @@ describe("CheckoutPage", () => {
     const wrapper = await mountPage(CheckoutPage);
 
     await click(wrapper, "Place Order");
+    expect(wrapper.text()).toContain("Orders placed successfully!");
+    expect(wrapper.text()).not.toContain("Your cart is empty");
     vi.advanceTimersByTime(2000);
 
-    const recipient = { recipientName: "Budi", phone: "0812", shippingAddress: "Jakarta", notes: undefined };
+    const recipient = {
+      recipientName: "Budi", phone: "0812", shippingAddress: "Jakarta", notes: undefined,
+      idempotencyKey: expect.any(String),
+    };
     expect(api.post.mock.calls).toEqual([
       ["/api/v1/orders", { ...recipient, storeId: "s1", items: [{ productId: "p1", quantity: 1 }] }],
       ["/api/v1/orders", { ...recipient, storeId: "s2", items: [{ productId: "p2", quantity: 1 }] }],
@@ -106,8 +111,29 @@ describe("CheckoutPage", () => {
     vi.advanceTimersByTime(2000);
 
     expect(wrapper.text()).toContain("Insufficient stock");
+    expect(wrapper.text()).not.toContain("Orders placed successfully!");
     expect(useCartStore().totalItems).toBe(1);
     expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it("does not repeat a placed order when another store fails and the customer retries", async () => {
+    useCartStore().addItem(hat, storeB);
+    api.post.mockResolvedValueOnce(ok({ id: "o1" })).mockRejectedValueOnce(rejection("Insufficient stock"));
+    const wrapper = await mountPage(CheckoutPage);
+
+    await click(wrapper, "Place Order");
+
+    expect(wrapper.text()).toContain("Order placed for Toko A");
+    expect(wrapper.text()).toContain("Insufficient stock");
+    expect(useCartStore().items.map((item) => item.productId)).toEqual(["p2"]);
+
+    api.post.mockResolvedValue(ok({ id: "o2" }));
+    await click(wrapper, "Place Order");
+    vi.advanceTimersByTime(2000);
+
+    expect(api.post.mock.calls.map(([, order]) => order.storeId)).toEqual(["s1", "s2", "s2"]);
+    expect(useCartStore().isEmpty).toBe(true);
+    expect(router.push).toHaveBeenCalledWith({ name: "order-history" });
   });
 
   it("does not send an order without a phone number", async () => {
@@ -148,6 +174,16 @@ describe("ExplorePage", () => {
     expect(useCartStore().getQuantity("p1", "s1")).toBe(1);
   });
 
+  it("sorts by price from the first page", async () => {
+    answerGet({ [url]: pageOf([shoes]) });
+    const wrapper = await mountPage(ExplorePage);
+
+    await wrapper.find("select").setValue("asc");
+    await flushPromises();
+
+    expect(api.get.mock.lastCall[1].params).toMatchObject({ page: 0, sortByPrice: "asc" });
+  });
+
   it("opens the next page and stops at the last page", async () => {
     answerGet({ [url]: pageOf([shoes], 40) });
     const wrapper = await mountPage(ExplorePage);
@@ -183,13 +219,13 @@ describe("StoreDetailPage", () => {
 
   beforeEach(() => {
     resetPage("CUSTOMER", { slug: "toko-a" });
-    allowStrayQuote();
   });
 
   it("shows the store, searches its products and adds one to the cart", async () => {
     answerGet({ [storeUrl]: storeA, [productsUrl]: pageOf([{ ...shoes, store: undefined }]) });
     const wrapper = await mountPage(StoreDetailPage);
     expect(wrapper.text()).toContain("Toko A");
+    expect(wrapper.text()).not.toContain("html");
 
     await search(wrapper, "sepatu");
     expect(api.get).toHaveBeenLastCalledWith(productsUrl, { params: { page: 0, size: 20, name: "sepatu" } });
@@ -281,6 +317,7 @@ describe("OrderHistoryPage", () => {
     await click(wrapper, "Delete");
 
     expect(wrapper.text()).toContain("Order cannot be cancelled");
+    expect(wrapper.text()).toContain("ORD-1");
     expect(wrapper.text()).not.toContain("CANCELLED");
   });
 });

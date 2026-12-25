@@ -70,7 +70,7 @@ describe("auth store", () => {
     it("keeps the user logged out and shows the server message", async () => {
       authService.login.mockRejectedValue(apiError(401, "Invalid email or password"));
 
-      await auth.login({ email: "budi@mail.com", password: "wrong" });
+      await expect(auth.login({ email: "budi@mail.com", password: "wrong" })).rejects.toMatchObject({ response: { status: 401 } });
 
       expect(auth.isAuthenticated).toBe(false);
       expect(auth.error).toBe("Invalid email or password");
@@ -208,6 +208,8 @@ describe("auth store", () => {
   });
 
   describe("logout", () => {
+    beforeEach(() => vi.spyOn(window.location, "assign").mockImplementation(() => {}));
+
     it("clears the session", async () => {
       auth.user = owner;
       authService.logout.mockResolvedValue({});
@@ -215,6 +217,7 @@ describe("auth store", () => {
       await auth.logout();
 
       expect(auth.isAuthenticated).toBe(false);
+      expect(window.location.assign).toHaveBeenCalledExactlyOnceWith("/login");
     });
 
     it("clears the local session even when the server fails", async () => {

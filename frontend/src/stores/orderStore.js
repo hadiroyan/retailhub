@@ -17,23 +17,29 @@ export const useOrderStore = defineStore("order", () => {
   const totalStoreOrders = ref(0);
 
   const loading = ref(false);
+  // Only for a failed load: it replaces the list. Create, update and delete throw, the form or dialog shows it.
   const error = ref(null);
 
   // =========================================================================
   // Customer actions
   // =========================================================================
 
+  // Keys of orders without a successful answer yet, by order content
+  const pendingKeys = {};
+
   async function createOrder(data) {
     loading.value = true;
     error.value = null;
+    // A retry of the same order reuses its key, so the server does not create it twice.
+    // randomUUID only exists on https or localhost; without a key the order still works.
+    const content = JSON.stringify(data);
+    pendingKeys[content] ??= crypto.randomUUID?.();
     try {
-      const response = await orderService.createOrder(data);
+      const response = await orderService.createOrder({ ...data, idempotencyKey: pendingKeys[content] });
+      delete pendingKeys[content];
       orders.value.unshift(response.data);
       totalOrders.value++;
       return response.data;
-    } catch (err) {
-      error.value = err.response?.data?.message || "Failed to create order";
-      throw err;
     } finally {
       loading.value = false;
     }
@@ -77,9 +83,6 @@ export const useOrderStore = defineStore("order", () => {
       if (index !== -1) orders.value[index] = response.data;
       if (currentOrder.value?.id === id) currentOrder.value = response.data;
       return response.data;
-    } catch (err) {
-      error.value = err.response?.data?.message || "Failed to cancel order";
-      throw err;
     } finally {
       loading.value = false;
     }
@@ -113,9 +116,6 @@ export const useOrderStore = defineStore("order", () => {
       if (index !== -1) storeOrders.value[index] = response.data;
       if (currentOrder.value?.id === orderId) currentOrder.value = response.data;
       return response.data;
-    } catch (err) {
-      error.value = err.response?.data?.message || "Failed to update order status";
-      throw err;
     } finally {
       loading.value = false;
     }

@@ -13,6 +13,11 @@
                 <h3 class="text-lg font-semibold text-gray-900 text-center mb-1">{{ title }}</h3>
                 <p class="text-sm text-gray-500 text-center mb-6">{{ description }}</p>
 
+                <p v-if="error" role="alert"
+                    class="p-3 mb-6 bg-red-50 border border-red-200 rounded-lg text-sm text-red-600">
+                    {{ error }}
+                </p>
+
                 <!-- Actions -->
                 <div class="flex gap-3">
                     <button @click="$emit('update:modelValue', false)"
@@ -51,6 +56,10 @@ const props = defineProps({
         type: Boolean,
         default: false,
     },
+    error: {
+        type: String,
+        default: null,
+    },
 });
 
 const emit = defineEmits(['update:modelValue', 'confirm']);
@@ -68,7 +77,7 @@ const description = computed(() => {
     const map = {
         [STORE_STATUS.ACTIVE]: 'This store will be visible to the public again.',
         [STORE_STATUS.CLOSED]: 'This store will be hidden from the public. You can reopen it anytime.',
-        [STORE_STATUS.SUSPEND]: 'This store will be suspended. The owner will not be able to manage it.',
+        [STORE_STATUS.SUSPEND]: 'This store will be hidden from the public and cannot receive new orders.',
     };
     return map[props.targetStatus] || 'Are you sure you want to change this store status?';
 });

@@ -1,5 +1,7 @@
 package org.hadiroyan.retailhub.service;
 
+import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -16,6 +18,7 @@ import org.hadiroyan.retailhub.dto.response.ApiResponse;
 import org.hadiroyan.retailhub.dto.response.AuthResponse;
 import org.hadiroyan.retailhub.dto.response.UserResponse;
 import org.hadiroyan.retailhub.exception.AccountDisabledException;
+import org.hadiroyan.retailhub.exception.AccountLockedException;
 import org.hadiroyan.retailhub.exception.BadRequestException;
 import org.hadiroyan.retailhub.exception.EmailAlreadyExistsException;
 import org.hadiroyan.retailhub.exception.NotFoundException;
@@ -72,17 +75,34 @@ public class AuthService {
     @Inject
     OtpRateLimiter otpRateLimiter;
 
+    @Inject
+    TokenRevocationService tokenRevocationService;
+
     @ConfigProperty(name = "app.otp.expiry-minutes", defaultValue = "10")
     int otpExpiryMinutes;
 
     @ConfigProperty(name = "app.otp.max-resend-per-hour", defaultValue = "5")
     int maxResendPerHour;
 
+    @ConfigProperty(name = "app.otp.max-verify-attempts", defaultValue = "5")
+    int maxVerifyAttempts;
+
+    @ConfigProperty(name = "app.login.max-failed-attempts", defaultValue = "10")
+    int maxFailedLogins;
+
+    @ConfigProperty(name = "app.login.lock-minutes", defaultValue = "15")
+    int loginLockMinutes;
+
     private static Logger LOG = Logger.getLogger(AuthService.class);
 
     public ApiResponse<AuthResponse> login(LoginRequest request) {
         String email = ValidationUtils.normalizeEmail(request.email);
         LOG.debugf("action=LOGIN_START email=%s", email);
+
+        // Count before comparing, so parallel guesses cannot pass the limit
+        if (otpRateLimiter.incrementLoginAttempt(email, Duration.ofMinutes(loginLockMinutes)) > maxFailedLogins) {
+            throw new AccountLockedException(email, loginLockMinutes);
+        }
 
         User user = userRepository.findByEmailWithRolesAndPrivileges(email)
                 .orElseThrow(() -> {
@@ -101,6 +121,8 @@ public class AuthService {
                     email, user.id);
             throw new UnauthorizedException("Invalid email or password");
         }
+
+        otpRateLimiter.resetLoginAttempts(email);
 
         String token = jwtTokenService.generateToken(user, fetchStoreDataForUser(user));
 
@@ -161,6 +183,8 @@ public class AuthService {
                 fullname);
         userRepository.persist(user);
         entityManager.flush();
+        // Attempts from before the account existed must not block its first login
+        otpRateLimiter.resetLoginAttempts(email);
 
         Role role = roleRepository.findByName(roleName)
                 .orElseThrow(() -> {
@@ -226,6 +250,8 @@ public class AuthService {
             throw new BadRequestException("New password and confirm password do not match");
         }
 
+        ValidationUtils.validatePassword(request.newPassword);
+
         // Validasi newPassword tidak sama dengan currentPassword
         if (request.currentPassword.equals(request.newPassword)) {
             throw new BadRequestException("New password must be different from current password");
@@ -244,6 +270,7 @@ public class AuthService {
         }
 
         user.password = passwordService.hash(request.newPassword);
+        tokenRevocationService.revokeAll(user.id);
 
         LOG.infof("action=CHANGE_PASSWORD_SUCCESS userId=%s email=%s",
                 user.id, email);
@@ -315,7 +342,7 @@ public class AuthService {
     }
 
     private String generateOtp() {
-        int otp = new java.util.Random().nextInt(900000) + 100000;
+        int otp = new SecureRandom().nextInt(900000) + 100000;
         return String.valueOf(otp);
     }
 
@@ -354,6 +381,13 @@ public class AuthService {
                     LOG.warnf("action=VERIFY_OTP_NO_ACTIVE_TOKEN email=%s", email);
                     return new BadRequestException("OTP expired or not found, please request a new one");
                 });
+
+        // Count before comparing, so parallel guesses cannot pass the limit
+        long attempts = otpRateLimiter.incrementVerifyAttempt(token.id);
+        if (attempts > maxVerifyAttempts) {
+            LOG.warnf("action=VERIFY_OTP_RATE_LIMITED email=%s count=%d", email, attempts);
+            throw new BadRequestException("Too many wrong attempts, please request a new OTP");
+        }
 
         if (!token.otp.equals(otp)) {
             LOG.warnf("action=VERIFY_OTP_INVALID email=%s", email);

@@ -9,6 +9,7 @@ import java.util.UUID;
 import org.hadiroyan.retailhub.converter.JsonbListConverter;
 import org.hibernate.annotations.ColumnTransformer;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import io.quarkus.hibernate.orm.panache.PanacheEntityBase;
@@ -24,6 +25,7 @@ import jakarta.persistence.Table;
 
 @Entity
 @Table(name = "products")
+@DynamicUpdate // an update of other fields must not write back an old stock
 public class Product extends PanacheEntityBase {
 
     @Id

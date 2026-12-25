@@ -217,7 +217,6 @@ const navigate = (item) => {
 
 const handleLogout = async () => {
   await authStore.logout();
-  router.push({ name: ROUTE_NAMES.LOGIN });
 };
 
 const goBackToMyStores = () => {
@@ -239,6 +238,12 @@ onMounted(() => {
   // ADMIN/MANAGER/STAFF — set activeStore dari assignedStore JWT
   if (!isOwner.value && !isSuperAdmin.value && authStore.assignedStore) {
     storeStore.setActiveStore(authStore.assignedStore);
+  }
+
+  // OWNER — after a refresh, take the store from the URL
+  const ownStore = authStore.ownerStores?.find((store) => store.id === route.params.storeId);
+  if (ownStore && activeStore.value?.id !== ownStore.id) {
+    storeStore.setActiveStore(ownStore);
   }
 })
 

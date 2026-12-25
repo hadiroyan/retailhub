@@ -27,8 +27,8 @@ public class CategoryRepository implements PanacheRepositoryBase<Category, UUID>
         return count("store.id = ?1 AND slug = ?2 AND id != ?3", storeId, slug, id) > 0;
     }
 
-    public List<Category> findRootsByStore(UUID storeId) {
-        return find("store.id = ?1 AND parent IS NULL", Sort.by("name").ascending(), storeId).list();
+    public List<Category> findRootsByStore(UUID storeId, int page, int size) {
+        return find("store.id = ?1 AND parent IS NULL", Sort.by("name", "id"), storeId).page(page, size).list();
     }
 
     public List<Category> findChildrenByParent(UUID parentId) {
@@ -39,8 +39,8 @@ public class CategoryRepository implements PanacheRepositoryBase<Category, UUID>
         return find("store.id = ?1", Sort.by("name").ascending(), storeId).page(page, size).list();
     }
 
-    public long countByStore(UUID storeId) {
-        return count("store.id = ?1", storeId);
+    public long countRootsByStore(UUID storeId) {
+        return count("store.id = ?1 AND parent IS NULL", storeId);
     }
 
     public long countProductsByCategory(UUID categoryId) {

@@ -143,7 +143,6 @@ const closeDropdown = (e) => {
 
 const handleLogout = async () => {
     await authStore.logout();
-    router.push({ name: ROUTE_NAMES.LOGIN });
 };
 
 const navigate = (routeName) => {

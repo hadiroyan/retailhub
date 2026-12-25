@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api, router } from "../../test/mocks";
 import {
-  allowUncaughtRejection, answerGet, click, findButtons, mountPage, ok, pageOf, rejection, resetPage,
+  answerGet, click, findButtons, mountPage, ok, pageOf, rejection, resetPage,
 } from "../../test/page";
 import { useStoreStore } from "../../stores/storeStore";
 import CustomerDashboard from "./CustomerDashboard.vue";
@@ -54,6 +54,16 @@ describe("OwnerDashboard", () => {
     expect(wrapper.text()).toContain("No stores yet");
   });
 
+  it("offers delete for an active store but not for a suspended one", async () => {
+    expect((await mountPage(OwnerDashboard)).find(".fa-trash").exists()).toBe(true);
+
+    answerGet({ [url]: pageOf([store("SUSPEND")]) });
+    const wrapper = await mountPage(OwnerDashboard);
+
+    expect(wrapper.text()).toContain("Manage");
+    expect(wrapper.find(".fa-trash").exists()).toBe(false);
+  });
+
   it("does not delete when the owner cancels", async () => {
     const wrapper = await mountPage(OwnerDashboard);
 
@@ -66,11 +76,12 @@ describe("OwnerDashboard", () => {
 
   it("keeps the store when the server refuses to delete it", async () => {
     api.delete.mockRejectedValue(rejection("Store still has orders"));
-    const wrapper = await mountPage(OwnerDashboard, allowUncaughtRejection);
+    const wrapper = await mountPage(OwnerDashboard);
 
     await deleteStore(wrapper);
 
     expect(wrapper.text()).toContain("Store still has orders");
+    expect(wrapper.text()).toContain("Manage");
     expect(useStoreStore().stores).toEqual([store()]);
   });
 
@@ -112,12 +123,13 @@ describe("SuperAdminDashboard", () => {
   it("keeps the status when the server rejects the change", async () => {
     answerGet({ [url]: pageOf([store()]) });
     api.patch.mockRejectedValue(rejection("Status change not allowed"));
-    const wrapper = await mountPage(SuperAdminDashboard, allowUncaughtRejection);
+    const wrapper = await mountPage(SuperAdminDashboard);
 
     await click(wrapper, "Suspend");
     await click(wrapper, "Suspend");
 
     expect(wrapper.text()).toContain("Status change not allowed");
+    expect(wrapper.text()).toContain("Toko A");
     expect(useStoreStore().stores[0].status).toBe("ACTIVE");
   });
 });

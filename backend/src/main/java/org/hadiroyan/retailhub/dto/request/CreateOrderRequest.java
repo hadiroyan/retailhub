@@ -27,6 +27,9 @@ public class CreateOrderRequest {
 
     public String notes;
 
+    /** Optional. The same key from the same customer returns the order that already exists. */
+    public UUID idempotencyKey;
+
     @NotEmpty(message = "Order must have at least one item")
     public List<@Valid CreateOrderItemRequest> items;
 }

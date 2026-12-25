@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises } from "@vue/test-utils";
 import { api, router } from "../../test/mocks";
 import {
-  allowStrayQuote, allowUncaughtRejection, answerGet, click, field, findButtons, mountPage, ok, pageOf, rejection,
+  answerGet, click, field, findButtons, mountPage, ok, pageOf, rejection,
   resetPage, submit, textOf,
 } from "../../test/page";
 import { useStoreStore } from "../../stores/storeStore";
@@ -24,7 +24,7 @@ const S = "/api/v1/stores/s1";
 const createdAt = "2026-08-17T10:00:00";
 const store = { id: "s1", name: "Toko A", slug: "toko-a", status: "ACTIVE", address: "Jakarta", phone: "0812", email: "a@mail.com" };
 const supplier = { id: "x1", name: "PT Maju", contactPerson: "Sari", phone: "0812", email: null, address: null, notes: null };
-const category = { id: "c1", name: "Sepatu", slug: "sepatu", productCount: 2, children: [{ id: "c2", name: "Sandal", slug: "sandal" }] };
+const category = { id: "c1", name: "Sepatu", slug: "sepatu", productCount: 2, children: [{ id: "c2", name: "Sandal", slug: "sandal", description: "Santai" }] };
 const employee = { id: "u1", fullName: "Rina", email: "rina@mail.com", role: "STAFF" };
 const product = {
   id: "p1", sku: "SHOE", name: "Boots", price: 10000, stockQuantity: 5, minStockLevel: 2, status: "ACTIVE",
@@ -53,7 +53,6 @@ const answers = (changes = {}) => ({
 
 const start = (role = "OWNER", params = { storeId: "s1" }) => {
   resetPage(role, params);
-  allowStrayQuote();
   answerGet(answers());
 };
 
@@ -137,13 +136,37 @@ describe.each([
 
   it("shows the message when the server refuses", async () => {
     api.delete.mockRejectedValue(rejection("Still in use"));
-    const wrapper = await mountPage(page, allowUncaughtRejection);
+    const wrapper = await mountPage(page);
 
     await click(wrapper, label);
     await click(wrapper, "Delete");
 
     expect(wrapper.text()).toContain("Still in use");
+    expect(wrapper.text()).toContain(text);
+
+    // The message belongs to that attempt only
+    await click(wrapper, "Cancel");
+    await click(wrapper, label);
+    expect(wrapper.text()).not.toContain("Still in use");
   });
+});
+
+it.each([
+  ["SupplierListPage", SupplierListPage, "Delete", urls.suppliers],
+  ["EmployeeListPage", EmployeeListPage, "Remove employee", urls.employees],
+])("%s shows the page before it when the last item of a page is deleted", async (_, page, label, url) => {
+  const [item] = answers()[url].content;
+  answerGet(answers({ [url]: pageOf([item], 11) }));
+  api.delete.mockResolvedValue(ok(null));
+  const wrapper = await mountPage(page);
+  await wrapper.findAll("button").at(-1).trigger("click");
+  await flushPromises();
+  expect(api.get.mock.lastCall[1].params.page).toBe(1);
+
+  await click(wrapper, label);
+  await click(wrapper, "Delete");
+
+  expect(api.get.mock.lastCall).toEqual([url, { params: { page: 0, size: 10 } }]);
 });
 
 describe("SupplierListPage form", () => {
@@ -214,7 +237,7 @@ describe("CategoryListPage form", () => {
     expect(api.post).toHaveBeenCalledExactlyOnceWith(urls.categories, { name: "Kets", description: "", parentId: "c1" });
   });
 
-  it("keeps the parent when a subcategory is edited", async () => {
+  it("keeps the parent and the description when a subcategory is renamed", async () => {
     api.put.mockResolvedValue(ok(category));
     const wrapper = await mountPage(CategoryListPage);
 
@@ -224,7 +247,7 @@ describe("CategoryListPage form", () => {
 
     expect(api.put).toHaveBeenCalledExactlyOnceWith(`${S}/categories/c2`, {
       name: "Sandal Pria",
-      description: "",
+      description: "Santai",
       parentId: "c1",
     });
   });
@@ -249,6 +272,28 @@ describe("CategoryListPage form", () => {
 
     expect(wrapper.text()).toContain("Category already exists");
     expect(field(wrapper, name).exists()).toBe(true);
+  });
+});
+
+describe("CategoryListPage delete on the second page", () => {
+  const deleteFrom = async (children) => {
+    answerGet(answers({ [urls.categories]: pageOf([{ ...category, children }], 11) }));
+    api.delete.mockResolvedValue(ok(null));
+    const wrapper = await mountPage(CategoryListPage);
+    await wrapper.findAll("button").at(-1).trigger("click");
+    await flushPromises();
+
+    await click(wrapper, "Delete");
+    await click(wrapper, "Delete");
+    return api.get.mock.lastCall[1].params.page;
+  };
+
+  it("goes back a page when its last category is deleted", async () => {
+    expect(await deleteFrom([])).toBe(0);
+  });
+
+  it("stays on the page when only a subcategory is deleted", async () => {
+    expect(await deleteFrom(category.children)).toBe(1);
   });
 });
 
@@ -284,6 +329,18 @@ describe("EmployeeListPage form", () => {
 
     expect(wrapper.text()).toContain("All fields are required");
     expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["OWNER", 2],
+    ["ADMIN", 1],
+  ])("%s can manage %i of a staff member and an admin", async (role, count) => {
+    start(role);
+    answerGet(answers({ [urls.employees]: pageOf([employee, { ...employee, id: "u2", role: "ADMIN" }]) }));
+    const wrapper = await mountPage(EmployeeListPage);
+
+    expect(findButtons(wrapper, "Edit role")).toHaveLength(count);
+    expect(findButtons(wrapper, "Remove employee")).toHaveLength(count);
   });
 
   it("does not let an admin choose the admin role", async () => {
@@ -349,6 +406,34 @@ describe("ProductListPage form and images", () => {
 
     expect(wrapper.text()).toContain(message);
     expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it("sends the stock of an edited product only when it was changed", async () => {
+    api.put.mockResolvedValue(ok(product));
+    const wrapper = await mountPage(ProductListPage);
+    const stockInput = () => wrapper.findAll('[placeholder="0"]').at(-1);
+
+    await click(wrapper, "Edit");
+    await field(wrapper, "Product name").setValue("Boots 2");
+    await click(wrapper, "Save Changes");
+
+    expect(api.put.mock.lastCall[1]).toEqual({
+      name: "Boots 2", description: "", price: 10000, minStockLevel: 2, categoryId: "c1", status: "ACTIVE",
+    });
+
+    await click(wrapper, "Edit");
+    await stockInput().setValue("0");
+    await click(wrapper, "Save Changes");
+
+    expect(api.put.mock.lastCall[1].stockQuantity).toBe(0);
+  });
+
+  it("gives STAFF only the image button", async () => {
+    start("STAFF");
+    const wrapper = await mountPage(ProductListPage);
+
+    expect(findButtons(wrapper, "Manage Images")).toHaveLength(1);
+    for (const label of ["Add Product", "Edit", "Delete"]) expect(findButtons(wrapper, label), label).toHaveLength(0);
   });
 
   it("keeps the form open when the server rejects an update", async () => {
@@ -496,6 +581,36 @@ describe("PurchaseOrderListPage form and status", () => {
     expect(api.post).not.toHaveBeenCalled();
   });
 
+  it("offers the suppliers and products of every page", async () => {
+    const manyPages = (item) => ({ page }) =>
+      page === 0
+        ? pageOf(Array.from({ length: 100 }, (_, i) => ({ ...item, id: `${item.id}-${i}` })), 101)
+        : pageOf([{ ...item, id: "last" }], 101);
+    const pages = { [urls.suppliers]: manyPages(supplier), [urls.products]: manyPages(product) };
+    api.get.mockImplementation(async (url, { params }) =>
+      ok(url in pages ? pages[url](params) : pageOf([purchaseOrder])));
+    const wrapper = await mountPage(PurchaseOrderListPage);
+
+    await click(wrapper, "Create PO");
+
+    const [, suppliers, products] = wrapper.findAll("select");
+    for (const select of [suppliers, products]) {
+      expect(select.findAll("option")).toHaveLength(102); // 101 and the empty choice
+      expect(select.find('option[value="last"]').exists()).toBe(true);
+    }
+  });
+
+  it("shows in the form that the products could not be loaded", async () => {
+    const { [urls.products]: _, ...others } = answers();
+    answerGet(others);
+    const wrapper = await mountPage(PurchaseOrderListPage);
+
+    await click(wrapper, "Create PO");
+
+    expect(wrapper.text()).toContain("Failed to load suppliers and products");
+    expect(wrapper.text()).toContain("PO-1");
+  });
+
   it("confirms a pending order", async () => {
     api.patch.mockResolvedValue(ok({ ...purchaseOrder, status: "CONFIRMED" }));
     const wrapper = await mountPage(PurchaseOrderListPage);
@@ -573,6 +688,14 @@ describe("EditStorePage", () => {
     expect(router.push).not.toHaveBeenCalled();
   });
 
+  it("loads the store when only another page of the list was loaded", async () => {
+    useStoreStore().stores = [{ ...store, id: "other" }];
+    const wrapper = await mountPage(EditStorePage);
+
+    expect(field(wrapper, "e.g. Shoes Store Jakarta").element.value).toBe("Toko A");
+    expect(api.get).toHaveBeenCalledWith("/api/v1/stores", { params: { page: 0, size: 100 } });
+  });
+
   it("shows no form for a store the owner does not have", async () => {
     answerGet({ "/api/v1/stores": pageOf([{ ...store, id: "other" }]) });
     const wrapper = await mountPage(EditStorePage);
@@ -583,7 +706,28 @@ describe("EditStorePage", () => {
 });
 
 describe("StoreSettingPage", () => {
-  beforeEach(() => useStoreStore().setActiveStore(store));
+  beforeEach(() => {
+    useStoreStore().setActiveStore(store);
+    answerGet({ "/api/v1/stores/toko-a": store });
+  });
+
+  it("loads all fields before it shows the form", async () => {
+    useStoreStore().setActiveStore({ id: "s1", name: "Toko A", slug: "toko-a" });
+    api.put.mockResolvedValue(ok(store));
+    const wrapper = await mountPage(StoreSettingPage);
+
+    await submit(wrapper);
+
+    expect(api.put.mock.lastCall).toEqual([S, expect.objectContaining({ address: "Jakarta", phone: "0812" })]);
+  });
+
+  it("shows the error in place of the form when the store cannot be loaded", async () => {
+    api.get.mockRejectedValue(rejection("Store not found", 404));
+    const wrapper = await mountPage(StoreSettingPage);
+
+    expect(wrapper.text()).toContain("Store not found");
+    expect(wrapper.find("form").exists()).toBe(false);
+  });
 
   it("closes the store after confirmation", async () => {
     api.patch.mockResolvedValue(ok({ ...store, status: "CLOSED" }));
@@ -612,7 +756,7 @@ describe("StoreSettingPage", () => {
   it("keeps the store when the server rejects the change", async () => {
     api.patch.mockRejectedValue(rejection("Status change not allowed"));
     api.delete.mockRejectedValue(rejection("Store still has orders"));
-    const wrapper = await mountPage(StoreSettingPage, allowUncaughtRejection);
+    const wrapper = await mountPage(StoreSettingPage);
 
     await click(wrapper, "Close Store");
     await click(wrapper, "Close Store");
@@ -626,10 +770,21 @@ describe("StoreSettingPage", () => {
     expect(router.push).not.toHaveBeenCalled();
   });
 
+  it("offers no status change or delete for a suspended store", async () => {
+    answerGet({ "/api/v1/stores/toko-a": { ...store, status: "SUSPEND" } });
+    const text = (await mountPage(StoreSettingPage)).text();
+
+    expect(text).toContain("SUSPEND");
+    expect(text).not.toMatch(/Reopen Store|Close Store|Delete Store/);
+  });
+
   it("offers no action without an active store", async () => {
     useStoreStore().setActiveStore(null);
 
-    expect((await mountPage(StoreSettingPage)).findAll("button")).toHaveLength(0);
+    const wrapper = await mountPage(StoreSettingPage);
+
+    expect(wrapper.findAll("button")).toHaveLength(0);
+    expect(wrapper.text()).toContain("Store not found.");
   });
 });
 
@@ -638,7 +793,8 @@ describe("StoreDashboardPage", () => {
     useStoreStore().setActiveStore(store);
     answerGet(answers({
       "/api/v1/stores/toko-a": store,
-      [urls.products]: pageOf([{ ...product, stockQuantity: 1 }], 41),
+      [urls.products]: pageOf([product], 41),
+      [`${urls.products}/low-stock-count`]: 44,
       [urls.categories]: pageOf([], 42),
       [urls.employees]: pageOf([], 43),
     }));
@@ -647,7 +803,7 @@ describe("StoreDashboardPage", () => {
     expect(text).toMatch(/Total Products ?41/);
     expect(text).toMatch(/Total Categories ?42/);
     expect(text).toMatch(/Total Employees ?43/);
-    expect(text).toMatch(/Low Stock ?1/);
+    expect(text).toMatch(/Low Stock ?44/);
   });
 
   it("loads nothing without an active store", async () => {

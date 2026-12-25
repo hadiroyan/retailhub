@@ -14,6 +14,7 @@ public class CreateSupplierRequest {
     public String contactPerson;
 
     @Email(message = "Invalid email format")
+    @Size(max = 255, message = "Email must not exceed 255 characters")
     public String email;
 
     @Size(max = 20, message = "Phone must not exceed 20 characters")

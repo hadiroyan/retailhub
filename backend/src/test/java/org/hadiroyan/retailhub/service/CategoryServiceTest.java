@@ -179,14 +179,15 @@ public class CategoryServiceTest {
         CategoryResponse response = new CategoryResponse();
 
         when(storeRepository.findByIdOptional(storeId)).thenReturn(Optional.of(mockStore));
-        when(categoryRepository.findRootsByStore(storeId)).thenReturn(List.of(root));
-        when(categoryRepository.countByStore(storeId)).thenReturn(2L);
+        when(categoryRepository.findRootsByStore(storeId, 2, 5)).thenReturn(List.of(root));
+        when(categoryRepository.countRootsByStore(storeId)).thenReturn(11L);
         when(categoryRepository.findChildrenByParentIds(List.of(root.id))).thenReturn(children);
         when(categoryRepository.countProductsByCategoryIds(List.of(root.id, child.id))).thenReturn(counts);
         when(categoryMapper.toResponse(root, counts, children)).thenReturn(response);
 
-        PagedResponse<CategoryResponse> result = categoryService.listCategories(storeId, 0, 10);
+        PagedResponse<CategoryResponse> result = categoryService.listCategories(storeId, 2, 5);
 
+        assertEquals(11, result.totalElements);
         assertEquals(1, result.content.size());
         assertSame(response, result.content.get(0));
     }
@@ -276,6 +277,24 @@ public class CategoryServiceTest {
 
         assertThrows(BadRequestException.class, () -> categoryService.updateCategory(
                 storeId, category.id, ownerId, updateRequest("New Name", category.id)));
+
+        assertEquals("Electronics", category.name);
+        assertNull(category.parent);
+    }
+
+    @Test
+    void should_not_move_category_with_children_under_another_category() {
+        Category category = category("Electronics", mockStore, null);
+        Category parent = category("Gadgets", mockStore, null);
+
+        mockWriteAccess(true);
+        when(categoryRepository.findByIdOptional(category.id)).thenReturn(Optional.of(category));
+        when(categoryRepository.findByIdOptional(parent.id)).thenReturn(Optional.of(parent));
+        when(categoryRepository.findChildrenByParent(category.id))
+                .thenReturn(List.of(category("Phones", mockStore, category)));
+
+        assertThrows(BadRequestException.class, () -> categoryService.updateCategory(
+                storeId, category.id, ownerId, updateRequest("New Name", parent.id)));
 
         assertEquals("Electronics", category.name);
         assertNull(category.parent);

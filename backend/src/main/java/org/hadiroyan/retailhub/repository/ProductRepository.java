@@ -12,6 +12,7 @@ import io.quarkus.hibernate.orm.panache.PanacheRepositoryBase;
 import io.quarkus.panache.common.Page;
 import io.quarkus.panache.common.Sort;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.persistence.LockModeType;
 
 @ApplicationScoped
 public class ProductRepository implements PanacheRepositoryBase<Product, UUID> {
@@ -28,6 +29,25 @@ public class ProductRepository implements PanacheRepositoryBase<Product, UUID> {
 
     public boolean existsByStoreAndSkuAndIdNot(UUID storeId, String sku, UUID id) {
         return count("store.id = ?1 AND sku = ?2 AND id != ?3", storeId, sku, id) > 0;
+    }
+
+    /**
+     * Locks the products of a sales order until the transaction ends. Call it before
+     * reading the stock. Ordered by id, so two orders cannot wait for each other.
+     */
+    public List<Product> lockBySalesOrder(UUID orderId) {
+        return find("id IN (SELECT i.product.id FROM SalesOrderItem i WHERE i.salesOrder.id = ?1) ORDER BY id",
+                orderId)
+                .withLock(LockModeType.PESSIMISTIC_WRITE)
+                .list();
+    }
+
+    /** Same as {@link #lockBySalesOrder}, for a purchase order. */
+    public List<Product> lockByPurchaseOrder(UUID orderId) {
+        return find("id IN (SELECT i.product.id FROM PurchaseOrderItem i WHERE i.purchaseOrder.id = ?1) ORDER BY id",
+                orderId)
+                .withLock(LockModeType.PESSIMISTIC_WRITE)
+                .list();
     }
 
     public List<Product> findByStore(UUID storeId, String name, UUID categoryId,
@@ -67,6 +87,10 @@ public class ProductRepository implements PanacheRepositoryBase<Product, UUID> {
 
     public long countAllByStore(UUID storeId) {
         return count("store.id", storeId);
+    }
+
+    public long countLowStock(UUID storeId) {
+        return count("store.id = ?1 AND stockQuantity < minStockLevel", storeId);
     }
 
     private String buildFilterQuery(UUID storeId, String name, UUID categoryId) {

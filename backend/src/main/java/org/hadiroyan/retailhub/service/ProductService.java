@@ -17,6 +17,7 @@ import org.hadiroyan.retailhub.mapper.ProductMapper;
 import org.hadiroyan.retailhub.model.Category;
 import org.hadiroyan.retailhub.model.Product;
 import org.hadiroyan.retailhub.model.Store;
+import org.hadiroyan.retailhub.model.StoreStatus;
 import org.hadiroyan.retailhub.repository.CategoryRepository;
 import org.hadiroyan.retailhub.repository.ProductRepository;
 import org.hadiroyan.retailhub.repository.StoreRepository;
@@ -98,7 +99,7 @@ public class ProductService {
         LOG.debugf("action=LIST_PRODUCTS_START storeId=%s name=%s categoryId=%s page=%d size=%d",
                 storeId, name, categoryId, page, size);
 
-        findStoreOrThrow(storeId);
+        findActiveStoreOrThrow(storeId);
 
         List<Product> products = productRepository.findPublicByStore(
                 storeId, name, categoryId, sortByPrice, page, size);
@@ -160,11 +161,18 @@ public class ProductService {
         return new PagedResponse<>(content, page, size, total);
     }
 
+    public long countLowStock(UUID storeId, UUID userId) {
+        findStoreOrThrow(storeId);
+        checkReadPermission(userId, storeId);
+
+        return productRepository.countLowStock(storeId);
+    }
+
     public ProductResponse getProductBySku(UUID storeId, String sku) {
 
         LOG.debugf("action=GET_PRODUCT_BY_SKU_START storeId=%s sku=%s", storeId, sku);
 
-        findStoreOrThrow(storeId);
+        findActiveStoreOrThrow(storeId);
 
         Product product = productRepository.findPublicByStoreAndSku(storeId, sku)
                 .orElseThrow(() -> new NotFoundException("Product not found"));
@@ -217,9 +225,16 @@ public class ProductService {
         product.description = request.description;
         product.price = request.price;
         product.costPrice = request.costPrice;
-        product.stockQuantity = request.stockQuantity;
-        product.minStockLevel = request.minStockLevel;
-        product.status = request.status;
+        // not sent = keep: these columns are NOT NULL, and stock may have changed since the form was opened
+        if (request.stockQuantity != null) {
+            product.stockQuantity = request.stockQuantity;
+        }
+        if (request.minStockLevel != null) {
+            product.minStockLevel = request.minStockLevel;
+        }
+        if (request.status != null) {
+            product.status = request.status;
+        }
         product.category = category;
 
         LOG.infof("action=UPDATE_PRODUCT_SUCCESS userId=%s storeId=%s productId=%s sku=%s categoryId=%s",
@@ -257,6 +272,16 @@ public class ProductService {
     }
 
     // helper ------------------------------------------------------------------
+    /** For public endpoints: a suspended or closed store looks like it does not exist. */
+    private Store findActiveStoreOrThrow(UUID storeId) {
+        Store store = findStoreOrThrow(storeId);
+        if (!StoreStatus.ACTIVE.name().equals(store.status)) {
+            LOG.warnf("action=STORE_NOT_ACTIVE storeId=%s status=%s", storeId, store.status);
+            throw new NotFoundException("Store not found");
+        }
+        return store;
+    }
+
     private Store findStoreOrThrow(UUID storeId) {
         return storeRepository.findByIdOptional(storeId)
                 .orElseThrow(() -> {

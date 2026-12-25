@@ -24,7 +24,7 @@
 
         <!-- Form card -->
         <div v-else class="bg-white rounded-xl border border-gray-200 p-6 max-w-2xl">
-            <StoreForm :initial-data="currentStore" :loading="loading" :server-error="error" :is-edit="true"
+            <StoreForm :initial-data="currentStore" :loading="loading" :server-error="formError" :is-edit="true"
                 @submit="handleSubmit" @cancel="router.push({ name: ROUTE_NAMES.OWNER_STORES })" />
         </div>
 
@@ -43,9 +43,10 @@ import { ROUTE_NAMES } from '../../utils/constants';
 const router = useRouter();
 const route = useRoute();
 const storeStore = useStoreStore();
-const { stores, loading, error } = storeToRefs(storeStore);
+const { stores, loading } = storeToRefs(storeStore);
 
 const loadingStore = ref(true);
+const formError = ref(null);
 const storeId = route.params.id;
 
 // Find stores from the states that have been fetched in the OwnerDashboard
@@ -54,19 +55,20 @@ const currentStore = computed(() =>
 );
 
 onMounted(async () => {
-    // If stores data hasn't been fetched yet (accessed directly via URL), fetch it first
-    if (stores.value.length === 0) {
-        await storeStore.fetchStores();
+    // The store is not in the list yet (accessed directly via URL): fetch all stores of the owner
+    if (!currentStore.value) {
+        await storeStore.fetchStores(0, 100);
     }
     loadingStore.value = false;
 });
 
 const handleSubmit = async (data) => {
+    formError.value = null;
     try {
         await storeStore.updateStore(storeId, data);
         router.push({ name: ROUTE_NAMES.OWNER_STORES });
-    } catch {
-        // The error has been handled in storeStore
+    } catch (err) {
+        formError.value = err.response?.data?.message || 'Failed to update store';
     }
 };
 </script>

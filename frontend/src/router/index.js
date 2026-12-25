@@ -84,7 +84,9 @@ const routes = [
   {
     path: ROUTE_PATHS.DASHBOARD,
     name: ROUTE_NAMES.DASHBOARD,
-    redirect: () => {
+    component: Forbidden, // never shown, beforeEnter always redirects
+    // Not "redirect": that runs before the global guard has loaded the user
+    beforeEnter: () => {
       const authStore = useAuthStore();
       const role = authStore.userRole;
       if (role === "OWNER") return { name: ROUTE_NAMES.DASHBOARD_OWNER };
@@ -98,8 +100,9 @@ const routes = [
             params: { storeId: assignedStoreId }
           };
         }
-        return { name: ROUTE_NAMES.LOGIN };
       }
+      // An employee without a store, or an account without a role
+      return { name: ROUTE_NAMES.FORBIDDEN };
     },
     meta: { requiresAuth: true },
   },

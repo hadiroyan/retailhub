@@ -6,12 +6,18 @@ import java.util.UUID;
 
 import org.hadiroyan.retailhub.model.User;
 
-import io.quarkus.hibernate.orm.panache.PanacheRepository;
+import io.quarkus.hibernate.orm.panache.PanacheRepositoryBase;
 import io.quarkus.panache.common.Page;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.persistence.LockModeType;
 
 @ApplicationScoped
-public class UserRepository implements PanacheRepository<User> {
+public class UserRepository implements PanacheRepositoryBase<User, UUID> {
+
+    /** Locks the user row until the transaction ends. */
+    public void lock(User user) {
+        getEntityManager().lock(user, LockModeType.PESSIMISTIC_WRITE);
+    }
 
     public Optional<User> findByEmail(String email) {
         return find("email", email).firstResultOptional();

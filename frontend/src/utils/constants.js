@@ -35,6 +35,7 @@ export const API_ENDPOINTS = {
   PRODUCTS: {
     BASE: (storeId) => `/api/v1/stores/${storeId}/products`,
     INTERNAL: (storeId) => `/api/v1/stores/${storeId}/products/internal`,
+    LOW_STOCK_COUNT: (storeId) => `/api/v1/stores/${storeId}/products/internal/low-stock-count`,
     BY_ID: (storeId, id) => `/api/v1/stores/${storeId}/products/${id}`,
     BY_SKU: (storeId, sku) => `/api/v1/stores/${storeId}/products/${sku}`,
     DETAIL: (storeId, sku) => `/api/v1/stores/${storeId}/products/${sku}/detail`,

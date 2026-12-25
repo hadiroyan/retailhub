@@ -15,7 +15,7 @@
                     @input="onSearchInput" />
                 <select v-model="sortByPrice"
                     class="px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    @change="fetchWithFilters">
+                    @change="fetchWithFilters()">
                     <option value="">Default Sort</option>
                     <option value="asc">Price: Low to High</option>
                     <option value="desc">Price: High to Low</option>

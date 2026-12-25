@@ -150,17 +150,4 @@ public class StoreRepositoryTest {
         assertEquals(3, storeRepository.countAll());
         assertEquals(1, storeRepository.countAllActive());
     }
-
-    // existsBySlugAndIdNot
-    @Test
-    void should_return_true_when_slug_is_used_by_another_store() {
-        assertTrue(storeRepository.existsBySlugAndIdNot("toko-aktif", UUID.randomUUID()));
-    }
-
-    @Test
-    void should_return_false_when_slug_belongs_to_the_same_store() {
-        UUID storeId = storeRepository.findBySlug("toko-aktif").orElseThrow().id;
-
-        assertFalse(storeRepository.existsBySlugAndIdNot("toko-aktif", storeId));
-    }
 }

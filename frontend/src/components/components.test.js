@@ -168,6 +168,13 @@ describe.each([
     expect(wrapper.findAll("button").at(-1).element.disabled).toBe(true);
   });
 
+  it("shows an error only when there is one", async () => {
+    const mountWith = (error) => mountPage(modal, { props: { modelValue: true, error, ...props } });
+
+    expect((await mountWith("Still in use")).find('[role="alert"]').text()).toBe("Still in use");
+    expect((await mountWith(null)).find('[role="alert"]').exists()).toBe(false);
+  });
+
   it("shows nothing while closed", async () => {
     const wrapper = await mountPage(modal, { props: { modelValue: false, ...props } });
 
@@ -213,12 +220,13 @@ describe("EmailOtpVerificationForm", () => {
     expect(findButtons(wrapper, "Verify")[0].element.disabled).toBe(true);
   });
 
-  it("keeps the OTP form closed when sending fails", async () => {
+  it("shows the error and keeps the OTP form closed when sending fails", async () => {
     api.post.mockRejectedValue(rejection("Too many requests", 429));
     const wrapper = await mountPage(EmailOtpVerificationForm, { props: { email: "budi@mail.com" } });
 
     await click(wrapper, "Send OTP");
 
+    expect(wrapper.text()).toContain("Too many requests");
     expect(field(wrapper, otp).exists()).toBe(false);
   });
 });

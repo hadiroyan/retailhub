@@ -18,6 +18,7 @@ import java.util.UUID;
 import org.hadiroyan.retailhub.dto.request.CreateStoreRequest;
 import org.hadiroyan.retailhub.dto.request.UpdateStoreStatusRequest;
 import org.hadiroyan.retailhub.dto.response.StoreResponse;
+import org.hadiroyan.retailhub.exception.ConflictException;
 import org.hadiroyan.retailhub.exception.ForbiddenException;
 import org.hadiroyan.retailhub.exception.NotFoundException;
 import org.hadiroyan.retailhub.mapper.StoreMapper;
@@ -26,6 +27,8 @@ import org.hadiroyan.retailhub.model.Store;
 import org.hadiroyan.retailhub.model.StoreStatus;
 import org.hadiroyan.retailhub.model.User;
 import org.hadiroyan.retailhub.model.UserRole;
+import org.hadiroyan.retailhub.repository.OrderRepository;
+import org.hadiroyan.retailhub.repository.PurchaseOrderRepository;
 import org.hadiroyan.retailhub.repository.RoleRepository;
 import org.hadiroyan.retailhub.repository.StoreRepository;
 import org.hadiroyan.retailhub.repository.UserRepository;
@@ -34,6 +37,9 @@ import org.hadiroyan.retailhub.utils.SlugUtil;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -55,6 +61,12 @@ public class StoreServiceTest {
 
     @Mock
     RoleRepository roleRepository;
+
+    @Mock
+    OrderRepository orderRepository;
+
+    @Mock
+    PurchaseOrderRepository purchaseOrderRepository;
 
     @Mock
     SlugUtil slugUtil;
@@ -188,6 +200,38 @@ public class StoreServiceTest {
         verify(storeRepository, never()).delete(any(Store.class));
     }
 
+    @Test
+    void should_not_let_OWNER_delete_suspended_store() {
+        mockStore.status = StoreStatus.SUSPEND.name();
+        when(storeRepository.findByIdOptional(storeId)).thenReturn(Optional.of(mockStore));
+
+        assertThrows(ForbiddenException.class,
+                () -> storeService.deleteStore(storeId, ownerId, Set.of("OWNER")));
+
+        verify(storeRepository, never()).delete(any(Store.class));
+    }
+
+    @Test
+    void should_let_SUPER_ADMIN_delete_suspended_store() {
+        mockStore.status = StoreStatus.SUSPEND.name();
+        when(storeRepository.findByIdOptional(storeId)).thenReturn(Optional.of(mockStore));
+
+        storeService.deleteStore(storeId, UUID.randomUUID(), Set.of("SUPER_ADMIN"));
+
+        verify(storeRepository).delete(mockStore);
+    }
+
+    @Test
+    void should_not_delete_store_with_only_purchase_orders() {
+        when(storeRepository.findByIdOptional(storeId)).thenReturn(Optional.of(mockStore));
+        when(purchaseOrderRepository.countByStore(storeId, null)).thenReturn(1L);
+
+        assertThrows(ConflictException.class,
+                () -> storeService.deleteStore(storeId, ownerId, Set.of("OWNER")));
+
+        verify(storeRepository, never()).delete(any(Store.class));
+    }
+
     // Update Status
     @Test
     void should_allow_SUPER_ADMIN_to_SUSPEND_store() {
@@ -222,6 +266,35 @@ public class StoreServiceTest {
                 request), "Only SUPER_ADMIN can suspend a store");
 
         assertEquals(StoreStatus.ACTIVE.name(), mockStore.status);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "ACTIVE", "CLOSED" })
+    void should_not_let_OWNER_change_status_of_suspended_store(String status) {
+        mockStore.status = StoreStatus.SUSPEND.name();
+        UpdateStoreStatusRequest request = new UpdateStoreStatusRequest();
+        request.status = status;
+
+        when(storeRepository.findByIdOptional(storeId)).thenReturn(Optional.of(mockStore));
+
+        assertThrows(ForbiddenException.class,
+                () -> storeService.updateStatus(storeId, ownerId, Set.of("OWNER"), request));
+
+        assertEquals(StoreStatus.SUSPEND.name(), mockStore.status);
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "SUPER_ADMIN, SUSPEND, ACTIVE", "OWNER, ACTIVE, CLOSED", "OWNER, CLOSED, ACTIVE" })
+    void should_change_status_when_role_is_allowed(String role, String from, String to) {
+        mockStore.status = from;
+        UpdateStoreStatusRequest request = new UpdateStoreStatusRequest();
+        request.status = to;
+
+        when(storeRepository.findByIdOptional(storeId)).thenReturn(Optional.of(mockStore));
+
+        storeService.updateStatus(storeId, ownerId, Set.of(role), request);
+
+        assertEquals(to, mockStore.status);
     }
 
     // List stores
@@ -280,13 +353,12 @@ public class StoreServiceTest {
         request.phone = "0812";
 
         when(storeRepository.findByIdOptional(storeId)).thenReturn(Optional.of(mockStore));
-        when(slugUtil.generateUniqueSlugForUpdate("New Store", storeId)).thenReturn("new-store");
         when(storeMapper.toResponse(mockStore)).thenReturn(mockStoreResponse);
 
         storeService.updateStore(storeId, ownerId, Set.of("OWNER"), request);
 
         assertEquals("New Store", mockStore.name);
-        assertEquals("new-store", mockStore.slug);
+        assertEquals("old-store", mockStore.slug, "links to the store must keep working");
         assertEquals("0812", mockStore.phone);
     }
 

@@ -10,6 +10,7 @@ import io.quarkus.hibernate.orm.panache.PanacheRepositoryBase;
 import io.quarkus.panache.common.Page;
 import io.quarkus.panache.common.Sort;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.persistence.LockModeType;
 
 @ApplicationScoped
 public class PurchaseOrderRepository implements PanacheRepositoryBase<PurchaseOrder, UUID> {
@@ -36,6 +37,13 @@ public class PurchaseOrderRepository implements PanacheRepositoryBase<PurchaseOr
 
     public Optional<PurchaseOrder> findByIdAndStore(UUID id, UUID storeId) {
         return find("id = ?1 AND store.id = ?2", id, storeId).firstResultOptional();
+    }
+
+    /** Locks the order until the transaction ends, so its status cannot change after it is checked. */
+    public Optional<PurchaseOrder> findByIdAndStoreForUpdate(UUID id, UUID storeId) {
+        return find("id = ?1 AND store.id = ?2", id, storeId)
+                .withLock(LockModeType.PESSIMISTIC_WRITE)
+                .firstResultOptional();
     }
 
 }

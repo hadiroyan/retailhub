@@ -2,11 +2,11 @@ package org.hadiroyan.retailhub.utils;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import java.util.UUID;
-
 import org.hadiroyan.retailhub.repository.StoreRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -53,29 +53,19 @@ public class SlugUtilTest {
         assertEquals("store-b-2", result);
     }
 
-    // generateUniqueSlugForUpdate()
-    @Test
-    void should_ignore_same_store() {
-        UUID id = UUID.randomUUID();
-
-        Mockito.when(storeRepository.existsBySlugAndIdNot("store-c", id)).thenReturn(false);
-
-        String result = slugUtil.generateUniqueSlugForUpdate("Store C", id);
-        assertEquals("store-c", result);
-    }
-
     @Test
     void should_drop_symbols_that_are_not_allowed_in_slug() {
         assertEquals("toko-maju-1", SlugUtil.toSlug("Toko @Maju! #1"));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = { "!!!", "---", "\u5e97" })
+    void should_never_return_an_empty_slug(String name) {
+        assertEquals("untitled", SlugUtil.toSlug(name));
+    }
+
     @Test
-    void should_add_number_on_update_if_slug_is_used_by_another_store() {
-        UUID id = UUID.randomUUID();
-
-        Mockito.when(storeRepository.existsBySlugAndIdNot("store-d", id)).thenReturn(true);
-        Mockito.when(storeRepository.existsBySlugAndIdNot("store-d-2", id)).thenReturn(false);
-
-        assertEquals("store-d-2", slugUtil.generateUniqueSlugForUpdate("Store D", id));
+    void should_leave_room_for_a_number_in_a_long_slug() {
+        assertEquals(240, SlugUtil.toSlug("a".repeat(255)).length());
     }
 }

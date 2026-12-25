@@ -13,8 +13,16 @@
                 <p class="text-sm text-gray-500 mt-0.5">Review your order and complete purchase</p>
             </div>
 
+            <!-- Success: placing the orders empties the cart -->
+            <div v-if="orderSuccess" role="status"
+                class="flex flex-col items-center justify-center py-20 text-center text-green-600">
+                <i class="fas fa-check-circle text-4xl mb-4"></i>
+                <p class="font-semibold">Orders placed successfully!</p>
+                <p class="text-sm text-gray-500 mt-1">Opening your orders...</p>
+            </div>
+
             <!-- Empty cart redirect -->
-            <div v-if="isEmpty" class="flex flex-col items-center justify-center py-20 text-center">
+            <div v-else-if="isEmpty" class="flex flex-col items-center justify-center py-20 text-center">
                 <p class="text-sm text-gray-500 mb-4">Your cart is empty</p>
                 <button @click="router.push({ name: ROUTE_NAMES.EXPLORE })"
                     class="px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors">
@@ -157,20 +165,11 @@
                             {{ serverError }}
                         </div>
 
-                        <!-- Success -->
-                        <div v-if="orderSuccess"
-                            class="p-3 bg-green-50 border border-green-200 rounded-lg text-sm text-green-600 mb-4">
-                            <i class="fas fa-check-circle mr-1"></i>Orders placed successfully!
-                        </div>
-
-                        <button @click="handlePlaceOrder" :disabled="loading || orderSuccess || !isProfileComplete"
+                        <button @click="handlePlaceOrder" :disabled="loading || !isProfileComplete"
                             class="w-full px-4 py-3 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                             :title="!isProfileComplete ? 'Please complete your profile first' : ''">
                             <span v-if="loading">
                                 <i class="fas fa-spinner animate-spin mr-1"></i>Placing Orders...
-                            </span>
-                            <span v-else-if="orderSuccess">
-                                <i class="fas fa-check mr-1"></i>Orders Placed!
                             </span>
                             <span v-else>Place Order</span>
                         </button>
@@ -292,6 +291,7 @@ const handlePlaceOrder = async () => {
 
     loading.value = true;
     serverError.value = null;
+    const placedStores = [];
 
     try {
         // Loop cartStores — create one order per store
@@ -307,16 +307,21 @@ const handlePlaceOrder = async () => {
                     quantity: item.quantity,
                 })),
             });
+            // Remove it right away, so a retry after a failure does not order it again
+            cartStore.removeStoreItems(storeGroup.storeId);
+            placedStores.push(storeGroup.storeName);
         }
 
         orderSuccess.value = true;
-        cartStore.clearCart();
         setTimeout(() => {
             router.push({ name: ROUTE_NAMES.ORDER_HISTORY });
         }, 2000);
 
     } catch (err) {
-        serverError.value = err.response?.data?.message || 'Failed to place order. Please try again.';
+        const message = err.response?.data?.message || 'Failed to place order. Please try again.';
+        serverError.value = placedStores.length
+            ? `Order placed for ${placedStores.join(', ')}. The items left in your cart were not ordered: ${message}`
+            : message;
     } finally {
         loading.value = false;
     }
