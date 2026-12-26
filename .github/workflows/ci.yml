@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+# Two deploys at the same time would replace each other's containers
+concurrency:
+  group: ${{ github.ref == 'refs/heads/main' && 'deploy' || github.run_id }}
+
 jobs:
   backend:
     runs-on: ubuntu-latest
@@ -91,21 +95,16 @@ jobs:
       - name: Scan for secrets
         run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1 git /repo --redact --no-banner
 
-  deploy:
+  build:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [backend, frontend, secrets]
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    # Two deploys at the same time would replace each other's containers
-    concurrency:
-      group: deploy
+    timeout-minutes: 15
     permissions:
       contents: read
       packages: write
     env:
       IMAGE: ghcr.io/hadiroyan/retailhub
-      GH_TOKEN: ${{ github.token }}
-      VPS: deploy@${{ secrets.VPS_HOST }}
 
     steps:
       - uses: actions/checkout@v7
@@ -124,11 +123,26 @@ jobs:
           docker build --label project=retailhub -t "$IMAGE-frontend:$GITHUB_SHA" frontend
 
       - name: Push images
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker push -q "$IMAGE-backend:$GITHUB_SHA"
           docker push -q "$IMAGE-frontend:$GITHUB_SHA"
 
+  # Only downloads the images: the running version is not touched
+  deploy-to-vps:
+    needs: build
+    runs-on: ubuntu-latest
+    # The download from ghcr.io to the server took 13 minutes on the first deploy
+    timeout-minutes: 30
+    permissions:
+      packages: read
+    env:
+      IMAGE: ghcr.io/hadiroyan/retailhub
+      VPS: deploy@${{ secrets.VPS_HOST }}
+
+    steps:
       - name: Set up SSH
         env:
           SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
@@ -139,12 +153,39 @@ jobs:
           echo "$KNOWN_HOSTS" > ~/.ssh/known_hosts
 
       # The token expires after this job, so the server keeps no registry password
-      - name: Deploy
+      - name: Download images on the server
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          scp deploy/compose.yml deploy/deploy.sh deploy/backup.sh "$VPS:/opt/retailhub/"
           echo "$GH_TOKEN" | ssh "$VPS" docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          ssh "$VPS" bash /opt/retailhub/deploy.sh "$GITHUB_SHA"
+          ssh "$VPS" docker pull -q "$IMAGE-backend:$GITHUB_SHA"
+          ssh "$VPS" docker pull -q "$IMAGE-frontend:$GITHUB_SHA"
 
       - name: Log out of the registry on the server
         if: always()
         run: ssh "$VPS" docker logout ghcr.io
+
+  # Replaces the containers, and goes back to the old version if the new one does not start
+  post-deploy:
+    needs: deploy-to-vps
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      VPS: deploy@${{ secrets.VPS_HOST }}
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up SSH
+        env:
+          SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          (umask 077; echo "$SSH_KEY" > ~/.ssh/id_ed25519)
+          echo "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Replace containers
+        run: |
+          scp deploy/compose.yml deploy/deploy.sh deploy/backup.sh "$VPS:/opt/retailhub/"
+          ssh "$VPS" bash /opt/retailhub/deploy.sh "$GITHUB_SHA"

@@ -23,7 +23,7 @@
 </template>
 
 <script setup>
-// A quiet street on both sides, a little lighter than the sky. The parent needs: relative isolate overflow-hidden.
+// A quiet street on both sides, a little darker than the sky. The parent needs: relative isolate.
 // x positions from the left; far buildings are [x, height, width], buildings are [x, height]
 const STREETS = [
     { side: 'left-0', height: 240, far: [[56, 180, 84], [236, 160, 90]], buildings: [[-34, 210]], shops: [92, 312], trees: [276] },
@@ -37,15 +37,15 @@ const STREETS = [
     bottom: 0;
     z-index: -10;
     width: 50vw;
-    fill: #21398f;
+    fill: #acbaec;
 }
 
 .distant {
-    fill: #1f3586;
+    fill: #cbd4f4;
 }
 
 .lit {
-    fill: #2c48aa;
+    fill: #d5dcf6;
 }
 
 @media (min-width: 48rem) {

@@ -122,6 +122,9 @@ It must print `UPDATE 1`. Log in again to get the new role.
 | Backup now | `bash backup.sh` |
 | Roll back | `bash deploy.sh <older commit sha>` |
 
+If a new version does not start, the deploy goes back to the version before it and the job fails.
+A wrong value in `.env` breaks the older version too, so correct that by hand.
+
 A rollback does not undo migrations. It works for versions of the last 7 days, whose images are
 still on the server.
 

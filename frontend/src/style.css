@@ -19,7 +19,10 @@
   --color-muted: #5d5d6f; /* secondary text */
   --color-surface: #fff; /* inputs */
   --color-card: #fff;
-  --color-paper: #fffaf0; /* background of the shop, login and home */
+  --color-paper: #f3f5fb; /* background of the shop and home */
+  --color-sky: #e3e8f9; /* footer and the pages with the street: login, register, email verification, errors */
+  --color-sky-line: #c3cdf1; /* borders on sky */
+  --color-haze: #f8f9fd; /* cards and menus on sky */
   --color-desk: #f1f1f3; /* background of the dashboard */
   --color-line: #c7c7d1; /* dividers */
   --color-field: #74748b; /* input borders */
@@ -32,25 +35,6 @@
   body {
     background-color: var(--color-paper);
     color: var(--color-ink);
-  }
-
-  /* The same names on the dark blue pages: login, register and email verification */
-  .on-dark {
-    --color-brand: #d5dcf6;
-    --color-brand-dark: #acbaec;
-    --color-brand-soft: #2642a6;
-    --color-on-brand: #09102a;
-    --color-ink: #d5dcf6;
-    --color-muted: #acbaec;
-    --color-surface: #1c317d;
-    --color-card: #132153;
-    --color-line: #2642a6;
-    --color-field: #5975d9;
-    --color-danger: #f47a71;
-    --color-success: #7bd8a0;
-    background-color: #1c317d;
-    color: var(--color-ink);
-    color-scheme: dark;
   }
 
   button:not(:disabled) {

@@ -17,6 +17,12 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+    healthcheck:
+      # Without this, a deploy succeeds even when Nginx cannot start
+      test: ["CMD", "curl", "-fsSk", "-o", "/dev/null", "https://127.0.0.1/"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
   certbot:
     image: certbot/certbot

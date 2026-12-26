@@ -64,4 +64,12 @@ describe("Home", () => {
     answerGet({ [url]: pageOf([product]) });
     expect(findButtons(await mountPage(Home), "Sign up as a store owner")).toHaveLength(0);
   });
+
+  it("draws the street behind the footer for a guest, and not for a customer", async () => {
+    const street = async () => (await mountPage(Home, { realLayout: true })).find("footer .street").exists();
+    expect(await street()).toBe(true);
+
+    loginAs("CUSTOMER");
+    expect(await street()).toBe(false);
+  });
 });

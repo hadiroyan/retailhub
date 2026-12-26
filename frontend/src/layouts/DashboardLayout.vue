@@ -1,8 +1,8 @@
 <template>
   <div class="min-h-dvh bg-desk" @keydown.esc="closeMenu">
-    <header class="sticky top-0 z-40 flex h-14 items-center gap-2 border-b border-line bg-white px-2 sm:px-4">
+    <header class="sticky top-0 z-40 flex h-14 items-center gap-2 border-b border-sky-line bg-white px-2 sm:px-4">
       <button ref="menuButton" type="button" :aria-label="t('nav.openMenu')" :aria-expanded="menuOpen"
-        class="flex size-11 items-center justify-center rounded-lg text-muted hover:bg-ink/5 hover:text-ink lg:hidden"
+        class="flex size-11 items-center justify-center rounded-lg text-ink/80 hover:bg-ink/5 hover:text-ink lg:hidden"
         @click="openMenu">
         <i class="fa-solid fa-bars" aria-hidden="true"></i>
       </button>

@@ -7,12 +7,12 @@
                 class="flex size-8 shrink-0 items-center justify-center rounded-full bg-brand text-sm font-semibold text-on-brand"
                 aria-hidden="true">{{ userName.charAt(0).toUpperCase() }}</span>
             <span class="hidden max-w-40 truncate text-sm font-medium md:block">{{ userName }}</span>
-            <i class="fa-solid fa-chevron-down text-xs text-muted max-md:hidden!" aria-hidden="true"></i>
+            <i class="fa-solid fa-chevron-down text-xs text-ink/80 max-md:hidden!" aria-hidden="true"></i>
         </button>
 
         <div v-if="open"
-            class="absolute right-0 z-50 mt-1 w-60 rounded-lg border border-line bg-white p-1.5 text-sm shadow-lg">
-            <div class="border-b border-line px-3 pt-1.5 pb-2.5">
+            class="absolute right-0 z-50 mt-1 w-60 rounded-lg border border-sky-line bg-haze p-1.5 text-sm shadow-lg">
+            <div class="border-b border-sky-line px-3 pt-1.5 pb-2.5">
                 <p class="truncate font-semibold">{{ userName }}</p>
                 <p class="text-muted">{{ t(`role.${userRole}`) }}</p>
             </div>
@@ -23,7 +23,7 @@
                     {{ t(link.label) }}
                 </RouterLink>
             </nav>
-            <div class="flex items-center justify-between border-y border-line px-3 py-2">
+            <div class="flex items-center justify-between border-y border-sky-line px-3 py-2">
                 {{ t('language.label') }}
                 <LanguageSwitcher />
             </div>
