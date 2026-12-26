@@ -1,5 +1,5 @@
 <template>
-    <CustomerLayout>
+    <CustomerLayout :street="!isAuthenticated">
         <div class="mx-auto max-w-7xl px-4 pt-10 pb-14 sm:px-6 sm:pt-14 lg:px-8">
             <h1 class="max-w-4xl text-4xl leading-tight font-extrabold tracking-tight sm:text-5xl">{{ t('home.title') }}</h1>
             <p class="mt-3 max-w-xl text-muted sm:text-lg">{{ t('home.text') }}</p>
@@ -26,9 +26,8 @@
             </section>
         </div>
 
-        <section v-if="!isAuthenticated" class="on-dark relative isolate overflow-hidden">
-            <StreetScene />
-            <div class="mx-auto max-w-7xl px-4 pt-12 pb-[38vw] sm:px-6 md:pt-16 md:pb-[22vw] lg:px-8">
+        <section v-if="!isAuthenticated" class="bg-sky">
+            <div class="mx-auto max-w-7xl px-4 py-12 sm:px-6 md:pt-16 md:pb-[calc(22vw-6rem)] lg:px-8">
                 <h2 class="text-3xl font-extrabold tracking-tight">{{ t('home.owner') }}</h2>
                 <p class="mt-2 max-w-xl text-muted">{{ t('home.ownerText') }}</p>
                 <dl class="my-8 grid grid-cols-1 gap-6 md:grid-cols-3 md:gap-8">
@@ -52,7 +51,6 @@ import { useRouter } from 'vue-router';
 import CustomerLayout from '../layouts/CustomerLayout.vue';
 import BaseButton from '../components/common/BaseButton.vue';
 import ListState from '../components/common/ListState.vue';
-import StreetScene from '../components/layout/StreetScene.vue';
 import ProductCard from '../components/shop/ProductCard.vue';
 import api from '../services/api';
 import { useAuthStore } from '../stores/auth';
