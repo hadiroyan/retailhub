@@ -8,6 +8,7 @@ export const useAuthStore = defineStore("auth", () => {
   const user = ref(null);
   const loading = ref(false);
   const error = ref(null);
+  const showDemoWelcome = ref(false);
 
   const authChecked = ref(false);
   const authCheckPromise = ref(null);
@@ -17,6 +18,7 @@ export const useAuthStore = defineStore("auth", () => {
   const userRole = computed(() => user.value?.roles[0] || null);
   const userName = computed(() => user.value?.fullName || "");
   const userEmail = computed(() => user.value?.email || "");
+  const isDemo = computed(() => !!user.value?.demo);
   const assignedStore = computed(() => user.value?.assignedStore || null);
   const ownerStores = computed(() => user.value?.stores || null);
 
@@ -54,6 +56,7 @@ export const useAuthStore = defineStore("auth", () => {
     try {
       const response = await authService.login(credentials);
       user.value = response.data.user || response;
+      showDemoWelcome.value = isDemo.value;
 
       authChecked.value = true;
       return response;
@@ -164,6 +167,19 @@ export const useAuthStore = defineStore("auth", () => {
     }
   }
 
+  async function deleteAccount(password) {
+    loading.value = true;
+    error.value = null;
+    try {
+      return await authService.deleteAccount(password);
+    } catch (err) {
+      error.value = err.response?.data?.message || 'Failed to delete account';
+      throw err;
+    } finally {
+      loading.value = false;
+    }
+  }
+
   async function verifyEmail(otp) {
     loading.value = true;
     error.value = null;
@@ -231,12 +247,14 @@ export const useAuthStore = defineStore("auth", () => {
     loading,
     error,
     authChecked,
+    showDemoWelcome,
 
     // Getters
     isAuthenticated,
     userRole,
     userName,
     userEmail,
+    isDemo,
     assignedStore,
     ownerStores,
 
@@ -251,6 +269,7 @@ export const useAuthStore = defineStore("auth", () => {
     resetAuth,
     updateProfile,
     changePassword,
+    deleteAccount,
     verifyEmail,
     resendOtp,
   };

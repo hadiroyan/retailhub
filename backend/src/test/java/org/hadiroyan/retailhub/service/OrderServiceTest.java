@@ -31,6 +31,8 @@ import org.hadiroyan.retailhub.repository.UserRepository;
 import org.hadiroyan.retailhub.repository.UserRoleRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import io.quarkus.security.ForbiddenException;
 import io.quarkus.test.InjectMock;
@@ -409,5 +411,41 @@ public class OrderServiceTest {
                 () -> orderService.cancelOrder(orderId, UUID.randomUUID()));
 
         assertEquals(OrderStatus.PENDING.name(), mockOrder.status);
+    }
+
+    // demo store
+    @ParameterizedTest
+    @CsvSource({ "true,false,true", "true,true,false", "false,false,false" })
+    void should_hide_the_customer_only_for_a_real_account_in_a_demo_store(
+            boolean demoStore, boolean demoCustomer, boolean hidden) {
+        mockStore.owner = new User();
+        mockStore.owner.demo = demoStore;
+        mockCustomer.demo = demoCustomer;
+        when(storeRepository.findByIdOptional(storeId)).thenReturn(Optional.of(mockStore));
+        when(userRoleRepository.userHasAnyRoleInStore(any(), anySet(), eq(storeId))).thenReturn(true);
+        when(orderRepository.findByIdOptional(orderId)).thenReturn(Optional.of(mockOrder));
+        when(orderRepository.findByIdForUpdate(orderId)).thenReturn(Optional.of(mockOrder));
+        when(orderRepository.findByStore(storeId, null, 0, 10)).thenReturn(List.of(mockOrder));
+        when(orderMapper.toResponse(mockOrder)).thenAnswer(call -> {
+            OrderResponse response = new OrderResponse();
+            response.recipientName = "Budi";
+            response.phone = "0812";
+            response.shippingAddress = "Jakarta";
+            response.notes = "Titip satpam";
+            return response;
+        });
+        UpdateOrderStatusRequest cancel = new UpdateOrderStatusRequest();
+        cancel.status = OrderStatus.CANCELLED.name();
+
+        for (OrderResponse seenByStore : List.of(
+                orderService.listStoreOrders(storeId, UUID.randomUUID(), null, 0, 10).content.get(0),
+                orderService.getOrderDetail(orderId, UUID.randomUUID(), false),
+                orderService.updateOrderStatus(orderId, UUID.randomUUID(), cancel))) {
+            assertEquals(hidden ? "***" : "Budi", seenByStore.recipientName);
+            assertEquals(hidden ? "***" : "0812", seenByStore.phone);
+            assertEquals(hidden ? "***" : "Jakarta", seenByStore.shippingAddress);
+            assertEquals(hidden ? null : "Titip satpam", seenByStore.notes);
+        }
+        assertEquals("Budi", orderService.getOrderDetail(orderId, customerId, true).recipientName);
     }
 }

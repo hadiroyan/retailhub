@@ -41,6 +41,7 @@ import jakarta.transaction.Transactional;
 public class OrderService {
 
     private static final Logger LOG = Logger.getLogger(OrderService.class);
+    private static final String HIDDEN = "***";
 
     @Inject
     OrderRepository orderRepository;
@@ -166,6 +167,7 @@ public class OrderService {
         } else {
             // Store staff — cek permission
             checkStoreReadPermission(requesterId, order.store.id);
+            return toStoreResponse(order);
         }
 
         return orderMapper.toResponse(order);
@@ -218,7 +220,7 @@ public class OrderService {
         List<SalesOrder> orders = orderRepository.findByStore(storeId, status, page, size);
         long total = orderRepository.countByStore(storeId, status);
 
-        List<OrderResponse> content = orders.stream().map(orderMapper::toResponse).toList();
+        List<OrderResponse> content = orders.stream().map(this::toStoreResponse).toList();
 
         LOG.infof("action=LIST_STORE_ORDERS_SUCCESS storeId=%s requesterId=%s status=%s page=%d size=%d",
                 storeId, requesterId, status, page, size);
@@ -261,10 +263,23 @@ public class OrderService {
         LOG.infof("action=UPDATE_ORDER_STATUS_SUCCESS requesterId=%s orderId=%s status=%s",
                 requesterId, orderId, newStatus);
 
-        return orderMapper.toResponse(order);
+        return toStoreResponse(order);
     }
 
     // HELPERS
+    /** Everyone can log in as the owner of a demo store, so hide who ordered there with a real account. */
+    private OrderResponse toStoreResponse(SalesOrder order) {
+        OrderResponse response = orderMapper.toResponse(order);
+        boolean isDemoStore = order.store.owner != null && order.store.owner.demo;
+        if (isDemoStore && (order.customer == null || !order.customer.demo)) {
+            response.recipientName = HIDDEN;
+            response.phone = HIDDEN;
+            response.shippingAddress = HIDDEN;
+            response.notes = null;
+        }
+        return response;
+    }
+
     private String generateOrderNumber() {
         String timestamp = LocalDateTime.now()
                 .format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"));

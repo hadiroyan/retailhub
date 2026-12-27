@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.hadiroyan.retailhub.model.OrderStatus;
 import org.hadiroyan.retailhub.model.SalesOrder;
 
 import io.quarkus.hibernate.orm.panache.PanacheRepositoryBase;
@@ -14,6 +15,9 @@ import jakarta.persistence.LockModeType;
 
 @ApplicationScoped
 public class OrderRepository implements PanacheRepositoryBase<SalesOrder, UUID> {
+
+    private static final List<String> IN_PROGRESS = List.of(
+            OrderStatus.PENDING.name(), OrderStatus.PROCESSING.name(), OrderStatus.SHIPPED.name());
 
     /** Locks the order until the transaction ends, so its status cannot change after it is checked. */
     public Optional<SalesOrder> findByIdForUpdate(UUID id) {
@@ -34,6 +38,18 @@ public class OrderRepository implements PanacheRepositoryBase<SalesOrder, UUID> 
 
     public long countByCustomer(UUID customerId) {
         return count("customer.id", customerId);
+    }
+
+    /** Unfinished orders of this user, as the customer or as the owner of the store. */
+    public boolean hasOrdersInProgress(UUID userId) {
+        return count("customer.id = ?1 AND status IN ?2", userId, IN_PROGRESS) > 0
+                || count("store.owner.id = ?1 AND status IN ?2", userId, IN_PROGRESS) > 0;
+    }
+
+    /** The order itself stays, because it is also part of the sales history of the store. */
+    public void removePersonalData(UUID customerId) {
+        update("recipientName = null, phone = null, shippingAddress = null, notes = null WHERE customer.id = ?1",
+                customerId);
     }
 
     // Store — list of orders received by the store

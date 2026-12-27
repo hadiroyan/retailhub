@@ -16,6 +16,7 @@ public class UserResponse {
     public String address;
     public Boolean enabled;
     public Boolean emailVerified;
+    public boolean demo;
     public Set<String> roles;
     public LocalDateTime createdAt;
 
@@ -34,6 +35,7 @@ public class UserResponse {
         response.address = user.address;
         response.enabled = user.enabled;
         response.emailVerified = user.emailVerified;
+        response.demo = user.demo;
         response.createdAt = user.createdAt;
 
         response.roles = user.userRoles.stream()

@@ -12,6 +12,7 @@ vi.mock("../services/authService", () => ({
     logout: vi.fn(),
     updateProfile: vi.fn(),
     changePassword: vi.fn(),
+    deleteAccount: vi.fn(),
     verifyEmail: vi.fn(),
     resendOtp: vi.fn(),
   },
@@ -65,6 +66,15 @@ describe("auth store", () => {
 
       expect(auth.user).toEqual(owner);
       expect(auth.loading).toBe(false);
+    });
+
+    it.each([[true, true], [false, false], [undefined, false]])("welcomes only a demo account: demo=%s", async (demo, shown) => {
+      authService.login.mockResolvedValue({ data: { user: { ...owner, demo } } });
+
+      await auth.login({ email: "budi@mail.com", password: "password123" });
+
+      expect(auth.isDemo).toBe(shown);
+      expect(auth.showDemoWelcome).toBe(shown);
     });
 
     it("keeps the user logged out and shows the server message", async () => {
@@ -176,7 +186,7 @@ describe("auth store", () => {
     });
   });
 
-  describe.each(["changePassword", "resendOtp"])("%s", (action) => {
+  describe.each(["changePassword", "deleteAccount", "resendOtp"])("%s", (action) => {
     it("returns the server response", async () => {
       authService[action].mockResolvedValue({ status: 200 });
 

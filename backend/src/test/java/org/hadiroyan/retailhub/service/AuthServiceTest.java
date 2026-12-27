@@ -12,12 +12,15 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.hadiroyan.retailhub.util.TestConstanst.OWNER_EMAIL;
+import static org.hadiroyan.retailhub.util.TestConstanst.OWNER_ID;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 
+import org.hadiroyan.retailhub.dto.request.DeleteAccountRequest;
 import org.hadiroyan.retailhub.dto.request.LoginRequest;
 import org.hadiroyan.retailhub.dto.request.RegisterCustomerRequest;
 import org.hadiroyan.retailhub.dto.request.RegisterOwnerRequest;
@@ -27,18 +30,27 @@ import org.hadiroyan.retailhub.dto.response.UserResponse;
 import org.hadiroyan.retailhub.exception.AccountDisabledException;
 import org.hadiroyan.retailhub.exception.AccountLockedException;
 import org.hadiroyan.retailhub.exception.BadRequestException;
+import org.hadiroyan.retailhub.exception.ConflictException;
 import org.hadiroyan.retailhub.exception.EmailAlreadyExistsException;
+import org.hadiroyan.retailhub.exception.ForbiddenException;
 import org.hadiroyan.retailhub.exception.InvalidEmailFormatException;
 import org.hadiroyan.retailhub.exception.NotFoundException;
 import org.hadiroyan.retailhub.exception.UnauthorizedException;
 import org.hadiroyan.retailhub.exception.ValidationException;
 import org.hadiroyan.retailhub.model.EmailVerificationToken;
+import org.hadiroyan.retailhub.model.SalesOrder;
+import org.hadiroyan.retailhub.model.Store;
 import org.hadiroyan.retailhub.model.User;
 import org.hadiroyan.retailhub.repository.EmailVerificationTokenRepository;
+import org.hadiroyan.retailhub.repository.OrderRepository;
 import org.hadiroyan.retailhub.repository.RoleRepository;
+import org.hadiroyan.retailhub.repository.StoreRepository;
 import org.hadiroyan.retailhub.repository.UserRepository;
 import org.hadiroyan.retailhub.repository.UserRoleRepository;
+import org.hadiroyan.retailhub.util.TestData;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import io.quarkiverse.mailpit.test.InjectMailbox;
 import io.quarkiverse.mailpit.test.Mailbox;
@@ -73,6 +85,12 @@ public class AuthServiceTest {
 
     @Inject
     EmailVerificationTokenRepository emailVerificationTokenRepository;
+
+    @Inject
+    StoreRepository storeRepository;
+
+    @Inject
+    OrderRepository orderRepository;
 
     @Inject
     EntityManager entityManager;
@@ -689,6 +707,188 @@ public class AuthServiceTest {
                 changePasswordRequest(TEST_PASSWORD, tooLong, tooLong)));
 
         assertPassword(OWNER_EMAIL, TEST_PASSWORD);
+    }
+
+    // demo account
+    @Test
+    void should_refuse_every_change_of_a_demo_account() {
+        String email = "demo@test.com";
+        registerTestCustomer(email);
+        UUID userId = changeUser(email, user -> user.demo = true);
+        UpdateProfileRequest profile = new UpdateProfileRequest();
+        profile.fullName = "Changed Name";
+
+        assertThrows(ForbiddenException.class, () -> authService.updateProfile(email, profile));
+        assertThrows(ForbiddenException.class, () -> authService.changePassword(email,
+                changePasswordRequest(TEST_PASSWORD, "newPassword456", "newPassword456")));
+        assertThrows(ForbiddenException.class, () -> authService.deleteAccount(userId, deleteRequest(TEST_PASSWORD)));
+
+        assertPassword(email, TEST_PASSWORD);
+        assertEquals("Test Customer", userRepository.findByEmail(email).orElseThrow().fullName);
+        assertTrue(authService.login(loginRequest(email, TEST_PASSWORD)).data.user.demo);
+        assertFalse(authService.getCurrentUser(CUSTOMER_EMAIL).demo);
+
+        cleanupUser(email);
+    }
+
+    // deleteAccount
+    @Test
+    void should_remove_personal_data_but_keep_the_order_when_a_customer_deletes_the_account() {
+        String email = "deleteme@test.com";
+        registerTestCustomer(email);
+        UUID userId = changeUser(email, user -> {
+            user.phone = "08123456789";
+            user.address = "Jl. Sudirman No. 1";
+        });
+        UUID storeId = createStore(OWNER_ID, "ACTIVE");
+        UUID orderId = createOrder(storeId, userId, "DELIVERED");
+        UUID otherOrderId = createOrder(storeId, CUSTOMER_ID, "DELIVERED");
+
+        authService.deleteAccount(userId, deleteRequest(TEST_PASSWORD));
+
+        entityManager.clear();
+        User deleted = userRepository.findById(userId);
+        assertEquals("deleted-" + userId + "@deleted.invalid", deleted.email);
+        assertEquals("Deleted user", deleted.fullName);
+        assertNull(deleted.phone);
+        assertNull(deleted.address);
+        assertFalse(deleted.enabled);
+        assertTrue(userRoleRepository.findByUserId(userId).isEmpty());
+        assertEquals(0, emailVerificationTokenRepository.count("user.id", userId));
+
+        SalesOrder order = orderRepository.findById(orderId);
+        assertEquals("DELIVERED", order.status);
+        assertNull(order.recipientName);
+        assertNull(order.phone);
+        assertNull(order.shippingAddress);
+        assertNull(order.notes);
+        assertEquals("Budi", orderRepository.findById(otherOrderId).recipientName, "Orders of others stay as they are");
+
+        assertThrows(UnauthorizedException.class, () -> authService.login(loginRequest(email, TEST_PASSWORD)));
+        registerTestCustomer(email); // the email is free again
+
+        cleanupUser(email);
+        cleanupStoreAndUser(storeId, userId);
+    }
+
+    @Test
+    void should_fail_delete_account_with_wrong_password() {
+        assertThrows(BadRequestException.class,
+                () -> authService.deleteAccount(CUSTOMER_ID, deleteRequest("wrongPassword")));
+
+        assertPassword(CUSTOMER_EMAIL, TEST_PASSWORD);
+        assertFalse(userRoleRepository.findByUserId(CUSTOMER_ID).isEmpty());
+    }
+
+    @Test
+    void should_fail_delete_account_for_nonexistent_user() {
+        assertThrows(NotFoundException.class,
+                () -> authService.deleteAccount(UUID.randomUUID(), deleteRequest(TEST_PASSWORD)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "PENDING", "PROCESSING", "SHIPPED" })
+    void should_fail_delete_account_while_an_order_is_in_progress(String status) {
+        String email = "busycustomer@test.com";
+        registerTestCustomer(email);
+        UUID userId = changeUser(email, user -> user.phone = "08123456789");
+        UUID storeId = createStore(OWNER_ID, "ACTIVE");
+        UUID orderId = createOrder(storeId, userId, status);
+
+        assertThrows(ConflictException.class, () -> authService.deleteAccount(userId, deleteRequest(TEST_PASSWORD)));
+
+        entityManager.clear();
+        assertEquals("08123456789", userRepository.findByEmail(email).orElseThrow().phone);
+        assertEquals("Budi", orderRepository.findById(orderId).recipientName);
+
+        cleanupStoreAndUser(storeId, userId);
+    }
+
+    @Test
+    void should_delete_owner_account_only_when_the_store_is_closed_and_has_no_order_in_progress() {
+        String email = "deleteowner@test.com";
+        RegisterOwnerRequest register = new RegisterOwnerRequest();
+        register.email = email;
+        register.password = TEST_PASSWORD;
+        register.fullName = "Test Owner";
+        authService.registerOwner(register);
+        UUID ownerId = userRepository.findByEmail(email).orElseThrow().id;
+        UUID storeId = createStore(ownerId, "ACTIVE");
+        UUID orderId = createOrder(storeId, CUSTOMER_ID, "SHIPPED");
+
+        for (String status : List.of("ACTIVE", "SUSPEND", "CLOSED")) { // CLOSED still has the order
+            changeStatus(storeId, status, orderId, "SHIPPED");
+            assertThrows(ConflictException.class,
+                    () -> authService.deleteAccount(ownerId, deleteRequest(TEST_PASSWORD)), status);
+            entityManager.clear();
+            assertEquals("08111", storeRepository.findById(storeId).phone);
+        }
+
+        changeStatus(storeId, "CLOSED", orderId, "DELIVERED");
+        authService.deleteAccount(ownerId, deleteRequest(TEST_PASSWORD));
+
+        entityManager.clear();
+        Store store = storeRepository.findById(storeId);
+        assertEquals("CLOSED", store.status);
+        assertNull(store.phone);
+        assertNull(store.email);
+        assertNull(store.address);
+        assertFalse(userRepository.findById(ownerId).enabled);
+        assertEquals("Budi", orderRepository.findById(orderId).recipientName, "The customer did not delete anything");
+
+        cleanupStoreAndUser(storeId, ownerId);
+    }
+
+    private DeleteAccountRequest deleteRequest(String password) {
+        DeleteAccountRequest request = new DeleteAccountRequest();
+        request.password = password;
+        return request;
+    }
+
+    private UUID changeUser(String email, Consumer<User> change) {
+        return QuarkusTransaction.requiringNew().call(() -> {
+            User user = userRepository.findByEmail(email).orElseThrow();
+            change.accept(user);
+            return user.id;
+        });
+    }
+
+    private UUID createStore(UUID ownerId, String status) {
+        return QuarkusTransaction.requiringNew().call(() -> {
+            Store store = TestData.store(status);
+            store.owner = userRepository.findById(ownerId);
+            store.phone = "08111";
+            store.email = "store@test.com";
+            store.address = "Jl. Toko No. 1";
+            return store.id;
+        });
+    }
+
+    private UUID createOrder(UUID storeId, UUID customerId, String status) {
+        return QuarkusTransaction.requiringNew().call(() -> {
+            SalesOrder order = TestData.order(storeRepository.findById(storeId), customerId, status);
+            order.recipientName = "Budi";
+            order.phone = "08222";
+            order.shippingAddress = "Jl. Pembeli No. 1";
+            order.notes = "Titip satpam";
+            return order.id;
+        });
+    }
+
+    private void changeStatus(UUID storeId, String storeStatus, UUID orderId, String orderStatus) {
+        QuarkusTransaction.requiringNew().run(() -> {
+            storeRepository.findById(storeId).status = storeStatus;
+            orderRepository.findById(orderId).status = orderStatus;
+        });
+    }
+
+    private void cleanupStoreAndUser(UUID storeId, UUID userId) {
+        QuarkusTransaction.requiringNew().run(() -> {
+            orderRepository.delete("store.id", storeId);
+            storeRepository.deleteById(storeId);
+            emailVerificationTokenRepository.delete("user.id", userId);
+            userRepository.deleteById(userId);
+        });
     }
 
     private void registerTestCustomer(String email) {

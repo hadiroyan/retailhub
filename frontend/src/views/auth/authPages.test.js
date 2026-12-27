@@ -103,6 +103,35 @@ describe("Login", () => {
     expect(router.push).not.toHaveBeenCalled();
   });
 
+  it("shows the demo accounts first and fills in the chosen one", async () => {
+    const wrapper = await mountPage(Login);
+    expect(wrapper.find("dialog").text()).toContain("Pemilik toko");
+    expect(wrapper.find("dialog").text()).toContain("demo.customer@hadrolabs.id");
+    expect(wrapper.find("dialog").text()).toContain("cobaretailhub");
+
+    await click(wrapper, "Pakai akun ini"); // the last one: customer
+
+    expect(wrapper.find("dialog").exists()).toBe(false);
+    expect(api.post).not.toHaveBeenCalled();
+    api.post.mockResolvedValue(ok({ user: { roles: ["CUSTOMER"], demo: true } }));
+    await submit(wrapper);
+    expect(api.post).toHaveBeenCalledExactlyOnceWith("/api/auth/login", {
+      email: "demo.customer@hadrolabs.id",
+      password: "cobaretailhub",
+    });
+  });
+
+  it("leaves the form empty for a visitor with an own account, who can still open the list again", async () => {
+    const wrapper = await mountPage(Login);
+
+    await click(wrapper, "Pakai akun sendiri");
+
+    expect(wrapper.find("dialog").exists()).toBe(false);
+    expect(wrapper.find('input[type="email"]').element.value).toBe("");
+    await click(wrapper, "Lihat akun demo");
+    expect(wrapper.find("dialog").exists()).toBe(true);
+  });
+
   it("does not offer a password reset, which does not exist yet", async () => {
     expect((await mountPage(Login)).html()).not.toMatch(/forgot|lupa/i);
   });

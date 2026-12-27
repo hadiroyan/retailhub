@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mount } from "@vue/test-utils";
 import { locale, setLocale } from "../i18n";
 import { api } from "../test/mocks";
-import { click, field, findButtons, mountPage, ok, rejection, resetPage, submit, textOf } from "../test/page";
+import { click, field, findButtons, loginAs, mountPage, ok, rejection, resetPage, submit, textOf } from "../test/page";
 import BaseButton from "./common/BaseButton.vue";
 import BaseInput from "./common/BaseInput.vue";
 import BaseModal from "./common/BaseModal.vue";
@@ -14,6 +14,8 @@ import StoreCard from "./common/StoreCard.vue";
 import EmailOtpVerificationForm from "./forms/EmailOtpVerificationForm.vue";
 import StoreForm from "./forms/StoreForm.vue";
 import DeleteConfirmModal from "./modals/DeleteConfirmModal.vue";
+import DemoWelcomeModal from "./modals/DemoWelcomeModal.vue";
+import OrderDetailModal from "./modals/OrderDetailModal.vue";
 import StatusChangeModal from "./modals/StatusChangeModal.vue";
 
 vi.mock("../services/api", async () => (await import("../test/mocks")).apiModule);
@@ -451,5 +453,46 @@ describe("EmailOtpVerificationForm", () => {
 
     expect(wrapper.text()).toContain("Coba lagi dalam satu jam");
     expect(code(wrapper).exists()).toBe(false);
+  });
+});
+
+describe("DemoWelcomeModal", () => {
+  it.each([
+    ["OWNER", "Tambah produk", "Checkout"],
+    ["CUSTOMER", "Checkout", "Tambah produk"],
+  ])("tells a demo %s what to try", async (role, shown, hidden) => {
+    loginAs(role);
+    const wrapper = await mountPage(DemoWelcomeModal, { props: { modelValue: true } });
+
+    expect(wrapper.text()).toContain(shown);
+    expect(wrapper.text()).not.toContain(hidden);
+    expect(wrapper.text()).not.toContain("demo.");
+  });
+
+  it("stays closed until it is opened", async () => {
+    loginAs("OWNER");
+
+    expect((await mountPage(DemoWelcomeModal, { props: { modelValue: false } })).find("dialog").exists()).toBe(false);
+  });
+});
+
+describe("OrderDetailModal", () => {
+  const show = (order) =>
+    mountPage(OrderDetailModal, { props: { modelValue: true, order: { id: "o1", status: "DELIVERED", items: [], ...order } } });
+
+  it("shows the recipient", async () => {
+    const wrapper = await show({ recipientName: "Budi", phone: "0812", shippingAddress: "Jakarta" });
+
+    expect(wrapper.text()).toContain("Budi");
+    expect(wrapper.text()).toContain("Jakarta");
+    expect(wrapper.text()).not.toContain("Akun pembeli sudah dihapus");
+  });
+
+  it("says that the customer deleted the account in place of empty lines", async () => {
+    const wrapper = await show({ recipientName: null, phone: null, shippingAddress: null });
+
+    expect(wrapper.text()).toContain("Akun pembeli sudah dihapus");
+    expect(wrapper.text()).not.toContain("Telepon");
+    expect(wrapper.text()).not.toContain("Alamat kirim");
   });
 });

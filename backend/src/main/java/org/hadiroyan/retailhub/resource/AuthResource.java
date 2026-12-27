@@ -1,7 +1,10 @@
 package org.hadiroyan.retailhub.resource;
 
+import java.util.UUID;
+
 import org.eclipse.microprofile.jwt.JsonWebToken;
 import org.hadiroyan.retailhub.dto.request.ChangePasswordRequest;
+import org.hadiroyan.retailhub.dto.request.DeleteAccountRequest;
 import org.hadiroyan.retailhub.dto.request.LoginRequest;
 import org.hadiroyan.retailhub.dto.request.RegisterCustomerRequest;
 import org.hadiroyan.retailhub.dto.request.RegisterOwnerRequest;
@@ -21,6 +24,7 @@ import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
 import jakarta.validation.Valid;
 import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.PUT;
@@ -180,6 +184,23 @@ public class AuthResource {
 
         return Response.ok(ApiResponse.success("Password changed successfully. Please login again."))
                 .cookie(logoutCookie)
+                .build();
+    }
+
+    @DELETE
+    @Path("/me")
+    @RolesAllowed({ "OWNER", "ADMIN", "MANAGER", "STAFF", "CUSTOMER" })
+    @Consumes(MediaType.APPLICATION_JSON)
+    public Response deleteAccount(@Valid DeleteAccountRequest request) {
+        UUID userId = currentUser.getUserId();
+        LOG.debugf("action=DELETE_ACCOUNT_REQUEST userId=%s", userId);
+
+        authService.deleteAccount(userId, request);
+
+        LOG.infof("action=DELETE_ACCOUNT_RESPONSE userId=%s", userId);
+
+        return Response.ok(ApiResponse.success("Account deleted successfully"))
+                .cookie(cookieUtil.createLogoutCookie())
                 .build();
     }
 

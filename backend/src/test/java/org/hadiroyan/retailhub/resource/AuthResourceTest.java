@@ -610,6 +610,57 @@ class AuthResourceTest {
                 .statusCode(401);
     }
 
+    // delete account
+    @Test
+    void should_delete_the_account_and_end_every_session() {
+        String email = "deleteme@integration.test";
+        String thisDevice = registerCustomerAndGetCookie(email);
+        String otherDevice = loginAndGetCookie(email, "SecurePass123");
+        UUID userId = userRepository.findByEmail(email).orElseThrow().id;
+
+        Response response = deleteAccount(thisDevice, "SecurePass123", 200);
+
+        assertEquals(0, response.getDetailedCookie("jwt").getMaxAge());
+        assertMeStatus(thisDevice, 401);
+        assertMeStatus(otherDevice, 401);
+        assertFalse(userRepository.existsByEmail(email));
+
+        cleanupUser("deleted-" + userId + "@deleted.invalid");
+    }
+
+    @Test
+    void should_fail_delete_account_with_wrong_or_missing_password() {
+        String jwtCookie = loginAndGetCookie(CUSTOMER_EMAIL, TEST_PASSWORD);
+
+        deleteAccount(jwtCookie, "wrongPassword", 400);
+        deleteAccount(jwtCookie, " ", 400);
+
+        assertMeStatus(jwtCookie, 200);
+    }
+
+    @Test
+    void should_forbid_super_admin_and_guest_to_delete_an_account() {
+        String jwtCookie = loginAndGetCookie(SUPER_ADMIN_EMAIL, TEST_PASSWORD);
+
+        deleteAccount(jwtCookie, TEST_PASSWORD, 403);
+        deleteAccount("", TEST_PASSWORD, 401);
+
+        assertMeStatus(jwtCookie, 200);
+    }
+
+    private Response deleteAccount(String jwtCookie, String password, int status) {
+        return given()
+                .cookie("jwt", jwtCookie)
+                .contentType(ContentType.JSON)
+                .body("{ \"password\": \"%s\" }".formatted(password))
+                .when()
+                .delete(BASE_PATH + "/me")
+                .then()
+                .statusCode(status)
+                .extract()
+                .response();
+    }
+
     // ended sessions
     @Test
     void should_reject_the_old_cookie_after_logout_but_keep_other_sessions() {
