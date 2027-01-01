@@ -11,13 +11,13 @@
             </div>
             <div>
                 <dt>{{ t('order.recipient') }}</dt>
-                <dd>{{ order?.recipientName }}</dd>
+                <dd>{{ order?.recipientName ?? t('order.dataRemoved') }}</dd>
             </div>
-            <div>
+            <div v-if="order?.phone">
                 <dt>{{ t('common.phone') }}</dt>
                 <dd>{{ order?.phone }}</dd>
             </div>
-            <div>
+            <div v-if="order?.shippingAddress">
                 <dt>{{ t('order.address') }}</dt>
                 <dd>{{ order?.shippingAddress }}</dd>
             </div>

@@ -24,6 +24,7 @@ const cases = {
     ["logout", [], "post", ["/api/auth/logout"]],
     ["updateProfile", [body], "put", ["/api/auth/me", body]],
     ["changePassword", [body], "post", ["/api/auth/change-password", body]],
+    ["deleteAccount", ["secret123"], "delete", ["/api/auth/me", { data: { password: "secret123" } }]],
     ["verifyEmail", ["123456"], "post", ["/api/auth/verify-email", { otp: "123456" }]],
     ["resendOtp", [], "post", ["/api/auth/resend-otp"]],
   ]],

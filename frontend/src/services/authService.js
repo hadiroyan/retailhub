@@ -43,6 +43,11 @@ export const authService = {
     return response.data;
   },
 
+  async deleteAccount(password) {
+    const response = await api.delete(API_ENDPOINTS.AUTH.ME, { data: { password } });
+    return response.data;
+  },
+
   async verifyEmail(otp) {
     const response = await api.post(API_ENDPOINTS.AUTH.VERIFY_EMAIL, { otp });
     return response.data;

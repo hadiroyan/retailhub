@@ -35,7 +35,7 @@
                             </td>
                             <td :data-label="t('order.customer')">
                                 <div>
-                                    <p>{{ order.recipientName }}</p>
+                                    <p>{{ order.recipientName ?? t('order.dataRemoved') }}</p>
                                     <p class="text-xs text-muted">{{ order.phone }}</p>
                                 </div>
                             </td>

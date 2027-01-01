@@ -55,6 +55,10 @@ public class User extends PanacheEntityBase {
     @Column(nullable = false)
     public Boolean enabled = true;
 
+    /** The password of a demo account is public, so the account itself must stay as it is. */
+    @Column(nullable = false)
+    public boolean demo;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     public LocalDateTime createdAt;
