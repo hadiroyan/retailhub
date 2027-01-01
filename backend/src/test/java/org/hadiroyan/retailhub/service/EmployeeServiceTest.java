@@ -367,6 +367,50 @@ public class EmployeeServiceTest {
         verify(userRoleRepository).delete(manager);
     }
 
+    @Test
+    void should_not_let_anyone_remove_or_demote_a_demo_employee() {
+        UUID requesterId = UUID.randomUUID();
+        UUID storeId = UUID.randomUUID();
+        UUID demoId = UUID.randomUUID();
+        UserRole demo = mockAdminInStore(requesterId, storeId, demoId);
+        demo.user.demo = true;
+        when(userRoleRepository.userHasRoleInStore(requesterId, "OWNER", storeId)).thenReturn(true);
+
+        assertThrows(ForbiddenException.class, () -> employeeService.updateEmployeeRole(
+                requesterId, storeId, demoId, roleRequest("STAFF")));
+        assertThrows(ForbiddenException.class,
+                () -> employeeService.deleteEmployee(requesterId, demoId, storeId));
+
+        assertEquals("ADMIN", demo.role.name);
+        verify(userRoleRepository, never()).delete(any(UserRole.class));
+    }
+
+    // A demo employee is left without a role when the store is deleted
+    @Test
+    void should_not_hire_a_demo_account_again() {
+        UUID requesterId = UUID.randomUUID();
+        UUID storeId = UUID.randomUUID();
+        mockAdminInStore(requesterId, storeId, UUID.randomUUID());
+        User demo = new User("demo@mail.com", "old-hash", "Demo");
+        demo.id = UUID.randomUUID();
+        demo.demo = true;
+        when(userRepository.findByEmail("demo@mail.com")).thenReturn(Optional.of(demo));
+        when(userRoleRepository.findByUserId(demo.id)).thenReturn(List.of());
+
+        CreateEmployeeRequest request = new CreateEmployeeRequest();
+        request.email = "demo@mail.com";
+        request.fullName = "New Name";
+        request.password = "Password123!";
+        request.role = "STAFF";
+
+        assertThrows(EmailAlreadyExistsException.class,
+                () -> employeeService.createEmployee(request, requesterId, storeId, Set.of("ADMIN")));
+
+        assertEquals("old-hash", demo.password);
+        assertEquals("Demo", demo.fullName);
+        verify(userRoleRepository, never()).persist(any(UserRole.class));
+    }
+
     /** The requester may write in the store, and the target is an ADMIN there. */
     private UserRole mockAdminInStore(UUID requesterId, UUID storeId, UUID targetId) {
         UserRole target = employeeRole("ADMIN");

@@ -103,6 +103,69 @@ describe("Profile", () => {
     expect(useAuthStore().isAuthenticated).toBe(true);
   });
 
+  it("locks the profile and the password of a demo account", async () => {
+    loginAs("CUSTOMER", { emailVerified: true, demo: true });
+    const wrapper = await mountPage(Profile);
+
+    expect(wrapper.text()).toContain("This is a demo account");
+    expect(wrapper.find("fieldset").element.disabled).toBe(true);
+    expect(findButtons(wrapper, "Change Password")).toHaveLength(0);
+    expect(findButtons(wrapper, "Delete account")).toHaveLength(0);
+  });
+
+  it("does not lock another account", async () => {
+    const wrapper = await mountPage(Profile);
+
+    expect(wrapper.text()).not.toContain("This is a demo account");
+    expect(wrapper.find("fieldset").element.disabled).toBe(false);
+  });
+
+  it("deletes the account after the password and leaves the session", async () => {
+    api.delete.mockResolvedValue(ok(null));
+    api.post.mockResolvedValue(ok(null));
+    const wrapper = await mountPage(Profile);
+
+    await click(wrapper, "Delete account");
+    await wrapper.find("dialog input").setValue("secret123");
+    expect(api.delete).not.toHaveBeenCalled();
+    await click(wrapper, "Delete my account");
+    expect(api.delete).toHaveBeenCalledExactlyOnceWith("/api/auth/me", { data: { password: "secret123" } });
+    expect(wrapper.text()).toContain("Your account is deleted");
+    await click(wrapper, "Close");
+
+    expect(useAuthStore().isAuthenticated).toBe(false);
+    expect(window.location.assign).toHaveBeenCalledExactlyOnceWith("/login");
+  });
+
+  it("does not delete the account without a password", async () => {
+    const wrapper = await mountPage(Profile);
+
+    await click(wrapper, "Delete account");
+    await click(wrapper, "Delete my account");
+
+    expect(wrapper.find('dialog [role="alert"]').exists()).toBe(true);
+    expect(api.delete).not.toHaveBeenCalled();
+  });
+
+  it("keeps the account and explains why when the server refuses", async () => {
+    api.delete.mockRejectedValue(rejection("Close or delete your stores before you delete your account", 409));
+    loginAs("OWNER", { emailVerified: true });
+    const wrapper = await mountPage(Profile);
+
+    await click(wrapper, "Delete account");
+    await wrapper.find("dialog input").setValue("secret123");
+    await click(wrapper, "Delete my account");
+
+    expect(wrapper.find('dialog [role="alert"]').text()).toContain("Close or delete your stores");
+    expect(useAuthStore().isAuthenticated).toBe(true);
+  });
+
+  it("does not let a super admin delete the account", async () => {
+    loginAs("SUPER_ADMIN", { emailVerified: true });
+
+    expect(findButtons(await mountPage(Profile), "Delete account")).toHaveLength(0);
+  });
+
   it("offers email verification only while the email is not verified", async () => {
     expect(findButtons(await mountPage(Profile), "Send code")).toHaveLength(0);
 

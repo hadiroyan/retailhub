@@ -25,6 +25,10 @@
             <RouterLink :to="{ name: ROUTE_NAMES.REGISTER, query: route.query }"
                 class="font-semibold text-brand underline underline-offset-2">{{ t('auth.toRegister') }}</RouterLink>
         </p>
+        <button type="button" class="mt-2 text-sm font-semibold text-brand underline underline-offset-2"
+            @click="showDemo = true">{{ t('demo.open') }}</button>
+
+        <DemoAccountsModal v-model="showDemo" @choose="fillDemo" />
     </AuthLayout>
 </template>
 
@@ -40,6 +44,7 @@ import { isValidEmail } from '../../utils/helper';
 import AuthLayout from '../../layouts/AuthLayout.vue';
 import Button from '../../components/common/BaseButton.vue';
 import Input from '../../components/common/BaseInput.vue';
+import DemoAccountsModal from '../../components/modals/DemoAccountsModal.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -50,6 +55,14 @@ const form = ref(null);
 const email = ref('');
 const password = ref('');
 const submitted = ref(false);
+const showDemo = ref(true);
+
+const fillDemo = (account) => {
+    authStore.clearError();
+    email.value = account.email;
+    password.value = account.password;
+    showDemo.value = false;
+};
 
 const emailError = () => {
     if (!email.value) return t('auth.emailRequired');

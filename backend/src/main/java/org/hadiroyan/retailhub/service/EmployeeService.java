@@ -212,7 +212,7 @@ public class EmployeeService {
     private void restartRemovedAccount(User user, String password, String fullName) {
         // Two stores may hire the same person at the same time
         userRepository.lock(user);
-        if (!user.enabled || !userRoleRepository.findByUserId(user.id).isEmpty()) {
+        if (!user.enabled || user.demo || !userRoleRepository.findByUserId(user.id).isEmpty()) {
             LOG.warnf("action=CREATE_EMPLOYEE_EMAIL_EXISTS targetUserId=%s", user.id);
             throw new EmailAlreadyExistsException(user.email);
         }
@@ -245,6 +245,11 @@ public class EmployeeService {
 
     // Otherwise an ADMIN could remove every other ADMIN the OWNER appointed
     private void checkCanManage(UUID requesterId, UUID storeId, UserRole target) {
+        // Every visitor can log in as the OWNER of a demo store, and would lock the others out of this account
+        if (target.user.demo) {
+            LOG.warnf("action=DEMO_ACCOUNT_CHANGE_DENIED userId=%s targetUserId=%s", requesterId, target.user.id);
+            throw new ForbiddenException("Demo accounts cannot be changed");
+        }
         if ("ADMIN".equals(target.role.name)
                 && !userRoleRepository.userHasRoleInStore(requesterId, "OWNER", storeId)) {
             LOG.warnf("action=EMPLOYEE_ADMIN_CHANGE_DENIED userId=%s storeId=%s", requesterId, storeId);

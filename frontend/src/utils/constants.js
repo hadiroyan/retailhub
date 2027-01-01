@@ -77,6 +77,16 @@ export const ROLES = {
   STAFF: "STAFF",
 };
 
+// Public on purpose: a visitor can try the app without an account.
+// script/db/2026-12-27-demo-accounts.sql sets the same email and password in the database.
+export const DEMO_ACCOUNTS = [
+  { role: ROLES.OWNER, email: "kevin.shoes-go@example.com", password: "Password123" },
+  { role: ROLES.ADMIN, email: "sarah.shoes-go@example.com", password: "Password123" },
+  { role: ROLES.MANAGER, email: "michale.shoes-go@example.com", password: "Password123" },
+  { role: ROLES.STAFF, email: "james.shoes-go@example.com", password: "Password123" },
+  { role: ROLES.CUSTOMER, email: "demo.customer@hadrolabs.id", password: "cobaretailhub" },
+];
+
 // Store Status
 export const STORE_STATUS = {
   ACTIVE: "ACTIVE",

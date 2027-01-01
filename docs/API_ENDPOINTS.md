@@ -20,6 +20,7 @@ List endpoints accept `page` (from 0) and `size` (1 to 100). Values out of range
 | POST   | `/api/auth/change-password`   | Change password (authenticated), ends every session of the user |
 | POST   | `/api/auth/logout`            | Logout, the token is no longer accepted |
 | PUT    | `/api/auth/me`                | Update current user profile      |
+| DELETE | `/api/auth/me`                | Delete own account (body: `password`). 409 while a store is open or an order is in progress. Not for SUPER_ADMIN |
 | POST   | `/api/auth/verify-email`      | Verify email with OTP            |
 | POST   | `/api/auth/resend-otp`        | Resend email verification OTP    |
 

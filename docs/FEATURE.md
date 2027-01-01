@@ -74,6 +74,19 @@ This document describes the current development status of RetailHub.
 - Purchase order creation and management
 - Purchase order status flow: `PENDING → CONFIRMED → RECEIVED` (with automatic stock addition on receipt)
 
+### 10. Demo Accounts
+
+- The login page lists shared demo accounts (`DEMO_ACCOUNTS` in the frontend, `users.demo` in the database)
+- One account per role of the store, plus a customer; never a Super Admin
+- Profile, password and deletion are refused for a demo account, and the store cannot change its role or remove it
+- A demo store sees `***` in place of the name, phone and address of a real customer
+
+### 11. Account Deletion
+
+- On the Profile page, confirmed with the password; not for Super Admin
+- Refused while the user has a store that is not `CLOSED` or an order in progress
+- Personal data is removed from the account, its orders and its closed stores; the orders themselves stay
+
 ---
 
 ## Planned

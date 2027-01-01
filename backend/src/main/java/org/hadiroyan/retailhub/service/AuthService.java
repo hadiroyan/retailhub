@@ -6,10 +6,12 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.hadiroyan.retailhub.dto.request.ChangePasswordRequest;
+import org.hadiroyan.retailhub.dto.request.DeleteAccountRequest;
 import org.hadiroyan.retailhub.dto.request.LoginRequest;
 import org.hadiroyan.retailhub.dto.request.RegisterCustomerRequest;
 import org.hadiroyan.retailhub.dto.request.RegisterOwnerRequest;
@@ -20,16 +22,20 @@ import org.hadiroyan.retailhub.dto.response.UserResponse;
 import org.hadiroyan.retailhub.exception.AccountDisabledException;
 import org.hadiroyan.retailhub.exception.AccountLockedException;
 import org.hadiroyan.retailhub.exception.BadRequestException;
+import org.hadiroyan.retailhub.exception.ConflictException;
 import org.hadiroyan.retailhub.exception.EmailAlreadyExistsException;
+import org.hadiroyan.retailhub.exception.ForbiddenException;
 import org.hadiroyan.retailhub.exception.NotFoundException;
 import org.hadiroyan.retailhub.exception.RoleNotFoundException;
 import org.hadiroyan.retailhub.exception.UnauthorizedException;
 import org.hadiroyan.retailhub.model.EmailVerificationToken;
 import org.hadiroyan.retailhub.model.Role;
 import org.hadiroyan.retailhub.model.Store;
+import org.hadiroyan.retailhub.model.StoreStatus;
 import org.hadiroyan.retailhub.model.User;
 import org.hadiroyan.retailhub.model.UserRole;
 import org.hadiroyan.retailhub.repository.EmailVerificationTokenRepository;
+import org.hadiroyan.retailhub.repository.OrderRepository;
 import org.hadiroyan.retailhub.repository.RoleRepository;
 import org.hadiroyan.retailhub.repository.StoreRepository;
 import org.hadiroyan.retailhub.repository.UserRepository;
@@ -63,6 +69,9 @@ public class AuthService {
 
     @Inject
     StoreRepository storeRepository;
+
+    @Inject
+    OrderRepository orderRepository;
 
     @Inject
     EmailVerificationTokenRepository tokenRepository;
@@ -231,6 +240,7 @@ public class AuthService {
                     LOG.warnf("action=USER_NOT_FOUND email=%s", email);
                     return new NotFoundException("User not found");
                 });
+        rejectDemo(user);
 
         user.fullName = request.fullName;
         user.phone = request.phone;
@@ -263,6 +273,7 @@ public class AuthService {
                     LOG.warnf("action=USER_NOT_FOUND email=%s", email);
                     return new NotFoundException("User not found");
                 });
+        rejectDemo(user);
 
         // Verify current password
         if (!passwordService.verify(request.currentPassword, user.password)) {
@@ -275,6 +286,64 @@ public class AuthService {
 
         LOG.infof("action=CHANGE_PASSWORD_SUCCESS userId=%s email=%s",
                 user.id, email);
+    }
+
+    /**
+     * Removes the personal data but keeps the row: orders and stores refer to it, and deleting it
+     * would also delete the stores of an owner with the orders of their customers.
+     */
+    @Transactional
+    public void deleteAccount(UUID userId, DeleteAccountRequest request) {
+        LOG.debugf("action=DELETE_ACCOUNT_START userId=%s", userId);
+
+        User user = userRepository.findByIdOptional(userId)
+                .orElseThrow(() -> {
+                    LOG.warnf("action=USER_NOT_FOUND userId=%s", userId);
+                    return new NotFoundException("User not found");
+                });
+        rejectDemo(user);
+
+        if (!passwordService.verify(request.password, user.password)) {
+            LOG.warnf("action=DELETE_ACCOUNT_FAILED_WRONG_PASSWORD userId=%s", userId);
+            throw new BadRequestException("Current password is incorrect");
+        }
+
+        List<Store> stores = storeRepository.findAllByOwnerId(userId);
+        if (stores.stream().anyMatch(store -> !StoreStatus.CLOSED.name().equals(store.status))) {
+            LOG.warnf("action=DELETE_ACCOUNT_FAILED_OPEN_STORE userId=%s", userId);
+            throw new ConflictException("Close or delete your stores before you delete your account");
+        }
+        if (orderRepository.hasOrdersInProgress(userId)) {
+            LOG.warnf("action=DELETE_ACCOUNT_FAILED_ORDER_IN_PROGRESS userId=%s", userId);
+            throw new ConflictException("Finish or cancel your orders before you delete your account");
+        }
+
+        for (Store store : stores) {
+            store.address = null;
+            store.phone = null;
+            store.email = null;
+        }
+        orderRepository.removePersonalData(userId);
+        tokenRepository.delete("user.id", userId);
+        userRoleRepository.deleteByUserId(userId);
+
+        user.email = "deleted-" + userId + "@deleted.invalid"; // the real email can register again
+        user.password = "";
+        user.fullName = "Deleted user";
+        user.phone = null;
+        user.address = null;
+        user.providerId = null;
+        user.enabled = false;
+        tokenRevocationService.revokeAll(userId);
+
+        LOG.infof("action=DELETE_ACCOUNT_SUCCESS userId=%s", userId);
+    }
+
+    private void rejectDemo(User user) {
+        if (user.demo) {
+            LOG.warnf("action=DEMO_ACCOUNT_CHANGE_DENIED userId=%s", user.id);
+            throw new ForbiddenException("Demo accounts cannot be changed");
+        }
     }
 
     // Fetch store data for user to include in JWT token.
