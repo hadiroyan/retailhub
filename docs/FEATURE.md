@@ -77,7 +77,8 @@ This document describes the current development status of RetailHub.
 ### 10. Demo Accounts
 
 - The login page lists shared demo accounts (`DEMO_ACCOUNTS` in the frontend, `users.demo` in the database)
-- Profile, password and deletion are refused for a demo account
+- One account per role of the store, plus a customer; never a Super Admin
+- Profile, password and deletion are refused for a demo account, and the store cannot change its role or remove it
 - A demo store sees `***` in place of the name, phone and address of a real customer
 
 ### 11. Account Deletion

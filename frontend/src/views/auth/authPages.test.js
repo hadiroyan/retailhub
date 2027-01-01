@@ -105,9 +105,10 @@ describe("Login", () => {
 
   it("shows the demo accounts first and fills in the chosen one", async () => {
     const wrapper = await mountPage(Login);
-    expect(wrapper.find("dialog").text()).toContain("Pemilik toko");
-    expect(wrapper.find("dialog").text()).toContain("demo.customer@hadrolabs.id");
-    expect(wrapper.find("dialog").text()).toContain("cobaretailhub");
+    for (const shown of ["Pemilik toko", "Admin toko", "Manajer toko", "Staf toko", "demo.customer@hadrolabs.id", "cobaretailhub"]) {
+      expect(wrapper.find("dialog").text()).toContain(shown);
+    }
+    expect(wrapper.find("dialog").text()).not.toContain("Super admin");
 
     await click(wrapper, "Pakai akun ini"); // the last one: customer
 

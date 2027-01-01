@@ -459,6 +459,9 @@ describe("EmailOtpVerificationForm", () => {
 describe("DemoWelcomeModal", () => {
   it.each([
     ["OWNER", "Tambah produk", "Checkout"],
+    ["ADMIN", "Tambah karyawan", "Checkout"],
+    ["MANAGER", "Kelola produk", "Tambah karyawan"],
+    ["STAFF", "Unggah foto", "Kelola produk"],
     ["CUSTOMER", "Checkout", "Tambah produk"],
   ])("tells a demo %s what to try", async (role, shown, hidden) => {
     loginAs(role);
